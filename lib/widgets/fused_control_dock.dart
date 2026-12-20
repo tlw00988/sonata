@@ -233,10 +233,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
         decoration: BoxDecoration(
           color: accent.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: accent.withValues(alpha: 0.3),
-            width: 0.5,
-          ),
+          border: Border.all(color: accent.withValues(alpha: 0.3), width: 0.5),
           boxShadow: [
             BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 8),
           ],
