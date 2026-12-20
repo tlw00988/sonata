@@ -50,7 +50,7 @@ dependencies:
   
   # System media controls (notification, lock screen, MPRIS)
   audio_service: ^0.18.17
-  audio_service_win: ^0.0.3
+  audio_service_win: ^0.1.0
   audio_service_mpris: ^0.2.1
   
   # File handling

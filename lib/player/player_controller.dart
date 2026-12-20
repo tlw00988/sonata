@@ -32,24 +32,27 @@ class PlayerController extends ChangeNotifier {
     mk.MediaKit.ensureInitialized();
     _player = mk.Player();
     _setupListeners();
+    _bindAudioHandler();
+  }
+
+  void _bindAudioHandler() {
     audioHandler.bind(
       _player,
       _state,
       _repository,
       onNext: playNext,
       onPrevious: playPrevious,
+      onSeek: seek,
+      onStop: _stopPlayerOnly,
+      onSkipToQueueItem: playQueueIndex,
+      onSetShuffle: setShuffle,
+      onSetRepeat: setRepeat,
     );
   }
 
   void setRepository(MusicRepository? repository) {
     _repository = repository;
-    audioHandler.bind(
-      _player,
-      _state,
-      _repository,
-      onNext: playNext,
-      onPrevious: playPrevious,
-    );
+    _bindAudioHandler();
   }
 
   void _setupListeners() {
@@ -112,6 +115,7 @@ class PlayerController extends ChangeNotifier {
       playTrack(_state.currentTrack!);
     } else {
       _state.setPlaybackState(PlaybackState.stopped);
+      unawaited(audioHandler.notifyStopped());
     }
   }
 
@@ -217,7 +221,7 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> _stopPlayerOnly() async {
     try {
       await _player.stop();
       _state.setPlaybackState(PlaybackState.stopped);
@@ -225,6 +229,11 @@ class PlayerController extends ChangeNotifier {
     } catch (e) {
       _state.setError('Failed to stop: $e');
     }
+  }
+
+  Future<void> stop() async {
+    await _stopPlayerOnly();
+    await audioHandler.notifyStopped();
   }
 
   Future<void> seek(Duration position) async {
@@ -256,6 +265,13 @@ class PlayerController extends ChangeNotifier {
     if (_state.playPrevious() && _state.currentTrack != null) {
       await playTrack(_state.currentTrack!);
     }
+  }
+
+  Future<void> playQueueIndex(int index) async {
+    if (index < 0 || index >= _state.queue.length) return;
+    final track = _state.queue[index];
+    _state.setCurrentTrack(track, index: index);
+    await playTrack(track);
   }
 
   Future<void> playQueue(List<Track> tracks, {int startIndex = 0}) async {
