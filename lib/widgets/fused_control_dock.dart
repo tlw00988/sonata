@@ -49,7 +49,9 @@ class FusedControlDock extends StatefulWidget {
 }
 
 class _FusedControlDockState extends State<FusedControlDock> {
-  bool _volumeExpanded = false;
+  final GlobalKey _barKey = GlobalKey();
+  final LayerLink _volumeLink = LayerLink();
+  final OverlayPortalController _volumeOverlay = OverlayPortalController();
 
   /// 时间显示当前是否持有焦点，用来画进度条的焦点描边。
   bool _seekFocused = false;
@@ -111,6 +113,14 @@ class _FusedControlDockState extends State<FusedControlDock> {
     final showPill = !isSmall && screenWidth >= _pillMinWidth;
     final showInlineVolume = !isSmall && screenWidth >= _inlineVolumeMinWidth;
 
+    if (showInlineVolume && _volumeOverlay.isShowing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _volumeOverlay.isShowing) {
+          _volumeOverlay.hide();
+        }
+      });
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         isSmall ? 12 : 24,
@@ -118,25 +128,28 @@ class _FusedControlDockState extends State<FusedControlDock> {
         isSmall ? 12 : 24,
         isSmall ? 12 : 16,
       ),
-      child: GestureDetector(
-        onTapDown: (d) => _handleSeek(d, context),
-        onHorizontalDragUpdate: (d) => _handleSeek(d, context),
-        child: Container(
-          height: isSmall ? 56 : 64,
-          decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 30,
-                offset: const Offset(0, -5),
-              ),
-            ],
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Background + progress fill layer
-              Positioned.fill(
+      child: Container(
+        key: _barKey,
+        height: isSmall ? 56 : 64,
+        decoration: BoxDecoration(
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.4),
+              blurRadius: 30,
+              offset: const Offset(0, -5),
+            ),
+          ],
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Background + progress fill layer (handles seek only on bar area,
+            // never stealing taps from control buttons rendered above it).
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (d) => _handleSeek(d.globalPosition),
+                onHorizontalDragUpdate: (d) => _handleSeek(d.globalPosition),
                 child: Container(
                   decoration: BoxDecoration(
                     color: const Color(0xFF120F0D).withValues(alpha: 0.88),
@@ -164,8 +177,10 @@ class _FusedControlDockState extends State<FusedControlDock> {
                   ),
                 ),
               ),
-              // Border
-              Positioned.fill(
+            ),
+            // Border
+            Positioned.fill(
+              child: IgnorePointer(
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
@@ -176,120 +191,128 @@ class _FusedControlDockState extends State<FusedControlDock> {
                   ),
                 ),
               ),
-              // Controls
-              Positioned.fill(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: isSmall ? 12 : 16),
-                  child: Row(
-                    children: [
-                      if (showPill) ...[
-                        _buildPillBadge(accent, loc),
-                        const Spacer(),
-                      ],
-                      _buildCenterControls(accent, isSmall: isSmall),
+            ),
+            // Controls
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: isSmall ? 12 : 16),
+                child: Row(
+                  children: [
+                    if (showPill) ...[
+                      _buildPillBadge(accent, loc),
                       const Spacer(),
-                      // 右侧（时间/音量/收藏/队列）不参与弹性分配：让它按自身
-                      // 完整宽度布局并贴住右边缘，只由两个 Spacer 吸收剩余空间。
-                      // 之前它和两个 Spacer 三等分，窄一点就会被挤到放不下而溢出。
-                      _buildRightSection(
-                        accent,
-                        showInlineVolume: showInlineVolume,
-                      ),
                     ],
-                  ),
+                    _buildCenterControls(accent, isSmall: isSmall),
+                    const Spacer(),
+                    // 右侧（时间/音量/收藏/队列）不参与弹性分配：让它按自身
+                    // 完整宽度布局并贴住右边缘，只由两个 Spacer 吸收剩余空间。
+                    // 之前它和两个 Spacer 三等分，窄一点就会被挤到放不下而溢出。
+                    _buildRightSection(
+                      accent,
+                      showInlineVolume: showInlineVolume,
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildPillBadge(Color accent, AppLocalizations loc) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accent.withValues(alpha: 0.3), width: 0.5),
-        boxShadow: [
-          BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 8),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.track != null &&
-              widget.track!.coverArt.isNotEmpty &&
-              coverImageProvider(context, widget.track!.coverArt) != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image(
-                image: coverImageProvider(context, widget.track!.coverArt)!,
-                width: 30,
-                height: 30,
-                fit: BoxFit.cover,
-                errorBuilder: (ctx, err, st) => Container(
+    final coverProvider =
+        widget.track != null && widget.track!.coverArt.isNotEmpty
+        ? coverImageProvider(context, widget.track!.coverArt)
+        : null;
+
+    return IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: accent.withValues(alpha: 0.3),
+            width: 0.5,
+          ),
+          boxShadow: [
+            BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 8),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (coverProvider != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image(
+                  image: coverProvider,
                   width: 30,
                   height: 30,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Icon(
-                    Icons.music_note,
-                    color: Colors.white54,
-                    size: 16,
+                  fit: BoxFit.cover,
+                  errorBuilder: (ctx, err, st) => Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Icon(
+                      Icons.music_note,
+                      color: Colors.white54,
+                      size: 16,
+                    ),
                   ),
                 ),
+              )
+            else
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Icon(
+                  Icons.music_note,
+                  color: Colors.white54,
+                  size: 16,
+                ),
               ),
-            )
-          else
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Icon(
-                Icons.music_note,
-                color: Colors.white54,
-                size: 16,
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.track?.title ?? loc.noTrack,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    widget.track?.artist ?? '',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 9,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
             ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  widget.track?.title ?? loc.noTrack,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  widget.track?.artist ?? '',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 9,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -402,13 +425,15 @@ class _FusedControlDockState extends State<FusedControlDock> {
               ),
               // 描边叠在最上层且不参与布局，进度条拿到焦点时才看得见。
               Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: _seekFocused ? Colors.white : Colors.transparent,
-                      width: 1.5,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: _seekFocused ? Colors.white : Colors.transparent,
+                        width: 1.5,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    borderRadius: BorderRadius.circular(6),
                   ),
                 ),
               ),
@@ -439,7 +464,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
             ),
           ),
         ],
-        if (!showInlineVolume) _buildVolumeToggle(volumeIcon, accent),
+        if (!showInlineVolume) _buildVolumeToggle(volumeIcon),
         // Heart
         if (widget.onFavoriteToggle != null)
           _FocusRing(
@@ -502,73 +527,90 @@ class _FusedControlDockState extends State<FusedControlDock> {
     );
   }
 
-  Widget _buildVolumeToggle(IconData volumeIcon, Color accent) {
-    return _FocusRing(
-      radius: 6,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => setState(() => _volumeExpanded = !_volumeExpanded),
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            width: 24,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Align(
-                  alignment: Alignment.center,
-                  child: Icon(volumeIcon, size: 14, color: Colors.white54),
-                ),
-                if (_volumeExpanded)
-                  Positioned(
-                    bottom: 26,
-                    left: 0,
-                    right: 0,
-                    child: GestureDetector(
-                      onTap: () {},
-                      child: Container(
-                        height: 120,
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(
-                            0xFF120F0D,
-                          ).withValues(alpha: 0.95),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            width: 0.5,
-                          ),
+  Widget _buildVolumeToggle(IconData volumeIcon) {
+    return OverlayPortal(
+      controller: _volumeOverlay,
+      overlayChildBuilder: (overlayContext) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _volumeOverlay.hide,
+              ),
+            ),
+            CompositedTransformFollower(
+              link: _volumeLink,
+              showWhenUnlinked: false,
+              targetAnchor: Alignment.topCenter,
+              followerAnchor: Alignment.bottomCenter,
+              offset: const Offset(0, -10),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: 44,
+                  height: 144,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF120F0D).withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      width: 0.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        blurRadius: 16,
+                      ),
+                    ],
+                  ),
+                  child: RotatedBox(
+                    quarterTurns: -1,
+                    child: SliderTheme(
+                      data: SliderThemeData(
+                        trackHeight: 3,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
                         ),
-                        child: RotatedBox(
-                          quarterTurns: -1,
-                          child: SliderTheme(
-                            data: SliderThemeData(
-                              trackHeight: 2,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 5,
-                              ),
-                              overlayColor: Colors.white.withValues(alpha: 0.1),
-                              activeTrackColor: Colors.white70,
-                              inactiveTrackColor: Colors.white.withValues(
-                                alpha: 0.2,
-                              ),
-                              thumbColor: Colors.white,
-                              overlayShape: const RoundSliderOverlayShape(
-                                overlayRadius: 12,
-                              ),
-                            ),
-                            child: Slider(
-                              value: widget.playerState.volume,
-                              onChanged: widget.onVolumeChanged,
-                              min: 0,
-                              max: 1,
-                            ),
-                          ),
+                        overlayColor: Colors.white.withValues(alpha: 0.12),
+                        activeTrackColor: Colors.white,
+                        inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
+                        thumbColor: Colors.white,
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
                         ),
+                      ),
+                      child: Slider(
+                        value: widget.playerState.volume,
+                        onChanged: widget.onVolumeChanged,
+                        min: 0,
+                        max: 1,
                       ),
                     ),
                   ),
-              ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: CompositedTransformTarget(
+        link: _volumeLink,
+        child: _FocusRing(
+          radius: 6,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _volumeOverlay.toggle,
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: Center(
+                  child: Icon(volumeIcon, size: 14, color: Colors.white54),
+                ),
+              ),
             ),
           ),
         ),
@@ -576,13 +618,12 @@ class _FusedControlDockState extends State<FusedControlDock> {
     );
   }
 
-  void _handleSeek(dynamic details, BuildContext context) {
-    final renderBox = context.findRenderObject() as RenderBox?;
-    if (renderBox == null) return;
+  void _handleSeek(Offset globalPosition) {
+    final renderBox = _barKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null || renderBox.size.width <= 0) return;
 
-    final localPos = renderBox.globalToLocal(details.globalPosition);
-    final width = renderBox.size.width;
-    final progress = (localPos.dx / width).clamp(0.0, 1.0);
+    final localPos = renderBox.globalToLocal(globalPosition);
+    final progress = (localPos.dx / renderBox.size.width).clamp(0.0, 1.0);
     widget.onSeek(progress);
   }
 }
@@ -654,13 +695,15 @@ class _FocusRingState extends State<_FocusRing> {
         children: [
           widget.child,
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: _focused ? Colors.white : Colors.transparent,
-                  width: 1.5,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: _focused ? Colors.white : Colors.transparent,
+                    width: 1.5,
+                  ),
+                  borderRadius: BorderRadius.circular(widget.radius),
                 ),
-                borderRadius: BorderRadius.circular(widget.radius),
               ),
             ),
           ),

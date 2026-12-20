@@ -23,6 +23,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   late Animation<double> _glowAnimation;
   late AnimationController _drawerController;
   late Animation<Offset> _drawerSlideAnimation;
+  late Animation<Offset> _bottomSheetSlideAnimation;
   late Animation<double> _backdropOpacityAnimation;
   bool _showTranslations = true;
 
@@ -98,6 +99,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
     _drawerSlideAnimation =
         Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _drawerController,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
+        );
+    _bottomSheetSlideAnimation =
+        Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(
           CurvedAnimation(
             parent: _drawerController,
             curve: Curves.easeOutCubic,
@@ -319,7 +328,6 @@ class _PlayerScreenState extends State<PlayerScreen>
     Color themeColor,
     Track? track,
   ) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isSmall = MediaQuery.of(context).size.width < 500;
 
     return Padding(
@@ -342,14 +350,14 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
           ),
           const SizedBox(width: 10),
-          // Track info text
+          // Track info text (always on dark stage background)
           Expanded(
             child: Text(
               track != null
                   ? '${track.artist} - ${track.title}'
                   : AppLocalizations.of(context)!.noTrackPlaying,
               style: TextStyle(
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                color: Colors.white.withValues(alpha: 0.78),
                 fontSize: isSmall ? 11 : 12,
                 fontWeight: FontWeight.w400,
               ),
@@ -357,7 +365,23 @@ class _PlayerScreenState extends State<PlayerScreen>
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 12),
+          if (isSmall) ...[
+            const SizedBox(width: 8),
+            _HeaderIconButton(
+              icon: Icons.shuffle,
+              active: playerState.isShuffle,
+              activeColor: themeColor,
+              onTap: playerState.toggleShuffle,
+            ),
+            const SizedBox(width: 4),
+            _HeaderIconButton(
+              icon: playerState.isRepeat ? Icons.repeat_one : Icons.repeat,
+              active: playerState.isRepeat,
+              activeColor: themeColor,
+              onTap: playerState.toggleRepeat,
+            ),
+          ],
+          const SizedBox(width: 8),
           // Translation toggle
           _PillButton(
             label: _showTranslations ? '文/A' : 'A',
@@ -456,17 +480,34 @@ class _PlayerScreenState extends State<PlayerScreen>
     Color themeColor,
     Track? track,
   ) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _buildAlbumArt(context, playerState, themeColor, track, size: 380),
-          const SizedBox(height: 28),
-          _buildTrackMetadata(context, themeColor, track),
-        ],
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxArt = math.min(
+          constraints.maxWidth - 80,
+          constraints.maxHeight - 150,
+        );
+        final artSize = maxArt.clamp(180.0, 380.0);
+        return Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _buildAlbumArt(
+                  context,
+                  playerState,
+                  themeColor,
+                  track,
+                  size: artSize,
+                ),
+                const SizedBox(height: 24),
+                _buildTrackMetadata(context, themeColor, track),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -510,7 +551,6 @@ class _PlayerScreenState extends State<PlayerScreen>
                 onColorExtracted: (color) {
                   if (color != null && mounted) {
                     context.read<PlayerController>().updateThemeColor(color);
-                    setState(() {});
                   }
                 },
               ),
@@ -527,15 +567,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     Track? track, {
     bool compact = false,
   }) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           track?.title ?? AppLocalizations.of(context)!.noTrack,
           style: TextStyle(
-            color: colorScheme.onSurface,
+            color: Colors.white,
             fontSize: compact ? 18 : 26,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.3,
@@ -549,7 +587,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         Text(
           track?.artist ?? AppLocalizations.of(context)!.unknownArtist,
           style: TextStyle(
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+            color: Colors.white.withValues(alpha: 0.72),
             fontSize: compact ? 13 : 15,
             fontWeight: FontWeight.w500,
           ),
@@ -616,10 +654,18 @@ class _PlayerScreenState extends State<PlayerScreen>
       builder: (context, _) {
         if (_drawerController.isDismissed) return const SizedBox.shrink();
 
-        if (isNarrow) {
-          return _buildBottomSheet(context, playerState);
-        }
-        return _buildSideDrawer(context, playerState);
+        final drawerTheme = ThemeData.dark(useMaterial3: true).copyWith(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: themeColor,
+            brightness: Brightness.dark,
+          ),
+        );
+        return Theme(
+          data: drawerTheme,
+          child: isNarrow
+              ? _buildBottomSheet(context, playerState)
+              : _buildSideDrawer(context, playerState),
+        );
       },
     );
   }
@@ -639,14 +685,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           right: 0,
           bottom: 0,
           child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
-                .animate(
-                  CurvedAnimation(
-                    parent: _drawerController,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic,
-                  ),
-                ),
+            position: _bottomSheetSlideAnimation,
             child: Container(
               height: MediaQuery.of(context).size.height * 0.55,
               decoration: BoxDecoration(
@@ -802,6 +841,39 @@ class _PlayerScreenState extends State<PlayerScreen>
           ),
         ),
       ],
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  final IconData icon;
+  final bool active;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  const _HeaderIconButton({
+    required this.icon,
+    required this.active,
+    required this.activeColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(
+            icon,
+            size: 16,
+            color: active ? activeColor : Colors.white.withValues(alpha: 0.6),
+          ),
+        ),
+      ),
     );
   }
 }

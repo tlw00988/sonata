@@ -191,12 +191,14 @@ class _AlbumArtWithThemeState extends State<AlbumArtWithTheme> {
             )
           : CachedNetworkImageProvider(resolvedUrl) as ImageProvider;
       final extractedColor = await extractColorFromCover(imageProvider);
+      if (!mounted) return;
 
       if (kDebugMode) {
         print('ThemeColor: extracted ${extractedColor?.toARGB32()}');
       }
       widget.onColorExtracted?.call(extractedColor);
     } catch (e) {
+      if (!mounted) return;
       if (kDebugMode) print('ThemeColor: error $e');
       widget.onColorExtracted?.call(null);
     }
