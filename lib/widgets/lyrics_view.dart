@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 
@@ -216,6 +218,7 @@ class CenteredSyncedLyrics extends StatefulWidget {
   final Duration currentPosition;
   final Color themeColor;
   final bool showTranslations;
+  final ValueChanged<Duration>? onSeek;
 
   const CenteredSyncedLyrics({
     super.key,
@@ -223,6 +226,7 @@ class CenteredSyncedLyrics extends StatefulWidget {
     required this.currentPosition,
     required this.themeColor,
     this.showTranslations = true,
+    this.onSeek,
   });
 
   @override
@@ -232,23 +236,33 @@ class CenteredSyncedLyrics extends StatefulWidget {
 class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
   final ScrollController _scrollController = ScrollController();
   late List<ParsedLyricLine> _lines;
+  late List<GlobalKey> _lineKeys;
   int _activeIndex = -1;
+  bool _userScrolling = false;
+  Timer? _resumeAutoScrollTimer;
 
   bool get _hasSyncedLines => _lines.any((line) => line.isSynced);
 
   @override
   void initState() {
     super.initState();
-    _lines = parseSyncedLyricsLines(widget.lyrics ?? '');
+    _resetLines(widget.lyrics ?? '');
     _updateActiveIndex();
+  }
+
+  void _resetLines(String raw) {
+    _lines = parseSyncedLyricsLines(raw);
+    _lineKeys = List.generate(_lines.length, (_) => GlobalKey());
   }
 
   @override
   void didUpdateWidget(covariant CenteredSyncedLyrics oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.lyrics != widget.lyrics) {
-      _lines = parseSyncedLyricsLines(widget.lyrics ?? '');
+      _resetLines(widget.lyrics ?? '');
       _activeIndex = -1;
+      _userScrolling = false;
+      _resumeAutoScrollTimer?.cancel();
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0);
       }
@@ -260,8 +274,21 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
 
   @override
   void dispose() {
+    _resumeAutoScrollTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _pauseAutoFollow() {
+    _userScrolling = true;
+    _resumeAutoScrollTimer?.cancel();
+    _resumeAutoScrollTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      _userScrolling = false;
+      if (_activeIndex >= 0) {
+        _scrollToActive(_activeIndex);
+      }
+    });
   }
 
   void _updateActiveIndex() {
@@ -285,7 +312,7 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
 
     if (newIndex != _activeIndex) {
       setState(() => _activeIndex = newIndex);
-      if (newIndex >= 0) {
+      if (newIndex >= 0 && !_userScrolling) {
         _scrollToActive(newIndex);
       }
     }
@@ -293,23 +320,27 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
 
   void _scrollToActive(int index) {
     if (!_scrollController.hasClients) return;
+    if (index < 0 || index >= _lineKeys.length) return;
 
-    final viewportHeight = _scrollController.position.viewportDimension;
-    final topPadding = viewportHeight * 0.42;
-    final hasTranslation =
-        widget.showTranslations && _lines.any((l) => l.translation != null);
-    final estimatedItemHeight = hasTranslation ? 68.0 : 46.0;
-    final targetOffset =
-        topPadding +
-        (index * estimatedItemHeight) -
-        (viewportHeight * 0.5) +
-        (estimatedItemHeight * 0.5);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _userScrolling || !_scrollController.hasClients) return;
+      if (index < 0 || index >= _lineKeys.length) return;
+      final lineContext = _lineKeys[index].currentContext;
+      if (lineContext == null) return;
+      Scrollable.ensureVisible(
+        lineContext,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
-    _scrollController.animateTo(
-      targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-    );
+  void _handleLineTap(ParsedLyricLine line) {
+    if (!line.isSynced || widget.onSeek == null) return;
+    _userScrolling = false;
+    _resumeAutoScrollTimer?.cancel();
+    widget.onSeek!(Duration(milliseconds: line.timeMs));
   }
 
   @override
@@ -334,85 +365,120 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
             ? (constraints.maxHeight * 0.42).clamp(48.0, 220.0)
             : 24.0;
 
-        return ShaderMask(
-          shaderCallback: (Rect bounds) {
-            return LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: const [
-                Colors.transparent,
-                Colors.black,
-                Colors.black,
-                Colors.transparent,
-              ],
-              stops: const [0.0, 0.14, 0.86, 1.0],
-            ).createShader(bounds);
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification is UserScrollNotification &&
+                notification.direction != ScrollDirection.idle) {
+              _pauseAutoFollow();
+            }
+            return false;
           },
-          blendMode: BlendMode.dstIn,
-          child: ListView.builder(
-            controller: _scrollController,
-            padding: EdgeInsets.symmetric(vertical: verticalPadding),
-            itemCount: _lines.length,
-            itemBuilder: (context, index) {
-              final line = _lines[index];
-              final isActive = synced && index == _activeIndex;
-              final showTrans =
-                  widget.showTranslations && line.translation != null;
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                      style: TextStyle(
-                        fontSize: isActive ? 20 : 17,
-                        fontWeight: isActive
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                        height: 1.5,
-                        color: isActive
-                            ? Colors.white
-                            : Colors.white.withValues(
-                                alpha: synced ? 0.35 : 0.82,
-                              ),
-                        shadows: isActive
-                            ? [
-                                Shadow(
-                                  color: Colors.white.withValues(alpha: 0.7),
-                                  blurRadius: 24,
-                                ),
-                                Shadow(
-                                  color: widget.themeColor.withValues(
-                                    alpha: 0.6,
-                                  ),
-                                  blurRadius: 16,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Text(line.text),
-                    ),
-                    if (showTrans) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        line.translation!,
-                        style: TextStyle(
-                          fontSize: isActive ? 14 : 13,
-                          height: 1.4,
-                          color: Colors.white.withValues(
-                            alpha: isActive ? 0.78 : 0.28,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
+          child: ShaderMask(
+            shaderCallback: (Rect bounds) {
+              return LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: const [
+                  Colors.transparent,
+                  Colors.black,
+                  Colors.black,
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.14, 0.86, 1.0],
+              ).createShader(bounds);
             },
+            blendMode: BlendMode.dstIn,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: EdgeInsets.symmetric(vertical: verticalPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: List.generate(_lines.length, (index) {
+                  final line = _lines[index];
+                  final isActive = synced && index == _activeIndex;
+                  final showTrans =
+                      widget.showTranslations && line.translation != null;
+                  final canSeek = line.isSynced && widget.onSeek != null;
+
+                  final content = Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOut,
+                          style: TextStyle(
+                            fontSize: isActive ? 20 : 17,
+                            fontWeight: isActive
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                            height: 1.5,
+                            color: isActive
+                                ? Colors.white
+                                : Colors.white.withValues(
+                                    alpha: synced ? 0.35 : 0.82,
+                                  ),
+                            shadows: isActive
+                                ? [
+                                    Shadow(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                      blurRadius: 24,
+                                    ),
+                                    Shadow(
+                                      color: widget.themeColor.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                      blurRadius: 16,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Text(line.text),
+                        ),
+                        if (showTrans) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            line.translation!,
+                            style: TextStyle(
+                              fontSize: isActive ? 14 : 13,
+                              height: 1.4,
+                              color: Colors.white.withValues(
+                                alpha: isActive ? 0.78 : 0.28,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+
+                  return KeyedSubtree(
+                    key: _lineKeys[index],
+                    child: canSeek
+                        ? Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () => _handleLineTap(line),
+                              borderRadius: BorderRadius.circular(8),
+                              hoverColor: Colors.white.withValues(alpha: 0.06),
+                              splashColor: widget.themeColor.withValues(
+                                alpha: 0.16,
+                              ),
+                              child: content,
+                            ),
+                          )
+                        : content,
+                  );
+                }),
+              ),
+            ),
           ),
         );
       },
