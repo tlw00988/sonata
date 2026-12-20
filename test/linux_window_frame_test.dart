@@ -80,26 +80,25 @@ void main() {
       );
 
       expect(find.text('Body'), findsOneWidget);
-      expect(find.byTooltip('Close'), findsNothing);
+      expect(find.bySemanticsLabel('Close'), findsNothing);
     });
 
     testWidgets('renders custom titlebar controls when enabled', (
       tester,
     ) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: LinuxWindowFrame(
-            forceShowTitlebar: true,
-            child: Scaffold(body: Text('Body')),
-          ),
+        MaterialApp(
+          builder: (context, child) =>
+              LinuxWindowFrame(forceShowTitlebar: true, child: child!),
+          home: const Scaffold(body: Text('Body')),
         ),
       );
 
       expect(find.text('Sonata'), findsOneWidget);
       expect(find.text('Body'), findsOneWidget);
-      expect(find.byTooltip('Minimize'), findsOneWidget);
-      expect(find.byTooltip('Maximize'), findsOneWidget);
-      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.bySemanticsLabel('Minimize'), findsOneWidget);
+      expect(find.bySemanticsLabel('Maximize'), findsOneWidget);
+      expect(find.bySemanticsLabel('Close'), findsOneWidget);
     });
   });
 }

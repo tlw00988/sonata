@@ -285,8 +285,9 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         ? colorScheme.onErrorContainer
         : colorScheme.onSurfaceVariant;
 
-    return Tooltip(
-      message: widget.tooltip,
+    return Semantics(
+      label: widget.tooltip,
+      button: true,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
