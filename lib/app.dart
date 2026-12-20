@@ -340,10 +340,7 @@ class _MainNavigationState extends State<MainNavigation> {
                       index: index,
                       children: [
                         for (int i = 0; i < _screens.length; i++)
-                          TabFocusScope(
-                            active: i == index,
-                            child: _screens[i],
-                          ),
+                          TabFocusScope(active: i == index, child: _screens[i]),
                       ],
                     ),
                     // 按住菜单 / 进入控件模式时的模式提示条。不吃焦点也不

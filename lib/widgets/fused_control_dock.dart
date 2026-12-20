@@ -89,6 +89,8 @@ class _FusedControlDockState extends State<FusedControlDock> {
   /// 悬浮时间气泡宽度估计值，用于左右边缘防裁切。
   static const double _previewPillHalfWidth = 26.0;
 
+  static const Color _dockSurface = Color(0xFF120F0D);
+
   /// 时间显示同时也是遥控器的进度条：左右键快退/快进，上下键照常把焦点
   /// 移出这根进度条。返回 [KeyEventResult.handled] 才不会被应用级的
   /// Shortcuts 接管成方向键移动焦点。
@@ -193,9 +195,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
                       onHorizontalDragCancel: _handleDragCancel,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(
-                            0xFF120F0D,
-                          ).withValues(alpha: 0.88),
+                          color: _dockSurface.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: ClipRRect(
@@ -342,7 +342,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
       child: IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0xFF120F0D).withValues(alpha: 0.94),
+            color: _dockSurface.withValues(alpha: 0.94),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isDragging
@@ -726,9 +726,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
                       height: 144,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
-                        color: const Color(
-                          0xFF120F0D,
-                        ).withValues(alpha: 0.96),
+                        color: _dockSurface.withValues(alpha: 0.96),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: Colors.white.withValues(alpha: 0.16),
@@ -749,9 +747,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
                             thumbShape: const RoundSliderThumbShape(
                               enabledThumbRadius: 6,
                             ),
-                            overlayColor: Colors.white.withValues(
-                              alpha: 0.12,
-                            ),
+                            overlayColor: Colors.white.withValues(alpha: 0.12),
                             activeTrackColor: Colors.white,
                             inactiveTrackColor: Colors.white.withValues(
                               alpha: 0.2,

@@ -183,9 +183,8 @@ void main() {
 
     final finder = find.byType(FusedControlDock);
     final dockBox = tester.renderObject<RenderBox>(finder);
-    final hoverPos = dockBox.localToGlobal(
-      Offset(dockBox.size.width * 0.35, 32),
-    );
+    final w = dockBox.size.width;
+    final hoverPos = dockBox.localToGlobal(Offset(w * 0.35, 32));
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
