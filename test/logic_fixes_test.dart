@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sonata/api/api.dart';
 import 'package:sonata/models/models.dart';
 import 'package:sonata/player/player.dart';
+import 'package:sonata/screens/library_screen.dart';
 
 Track _track(String id, {int duration = 180, bool starred = false}) {
   return Track(
@@ -146,6 +147,19 @@ void main() {
               .having((e) => e.message, 'message', contains('Wrong username')),
         ),
       );
+    });
+  });
+
+  group('mergeLocalTracks', () {
+    test('deduplicates tracks by path and preserves order', () {
+      final a = _track('a');
+      final b = _track('b');
+      final bDup = _track('b_dup').copyWith(path: b.path);
+      final c = _track('c');
+
+      final merged = mergeLocalTracks([a, b], [bDup, c, a]);
+
+      expect(merged.map((t) => t.id).toList(), ['a', 'b', 'c']);
     });
   });
 }
