@@ -345,10 +345,7 @@ class _MprisObject extends DBusObject {
     return [
       DBusIntrospectInterface(
         _mprisRootInterface,
-        methods: [
-          DBusIntrospectMethod('Raise'),
-          DBusIntrospectMethod('Quit'),
-        ],
+        methods: [DBusIntrospectMethod('Raise'), DBusIntrospectMethod('Quit')],
         properties: [
           _roProp('CanQuit', 'b'),
           _roProp('CanRaise', 'b'),
