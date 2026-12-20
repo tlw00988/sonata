@@ -9,6 +9,7 @@ import 'player/player.dart';
 import 'screens/screens.dart';
 import 'api/api.dart';
 import 'tv/tv.dart';
+import 'widgets/linux_window_frame.dart';
 import 'widgets/tab_focus_scope.dart';
 
 class SonataApp extends StatefulWidget {
@@ -263,10 +264,13 @@ class _SonataAppState extends State<SonataApp> {
             // stuck on the static scheme and they never pick up the colour
             // of the track being played.
             builder: (context, child) {
+              final framedChild = LinuxWindowFrame(
+                child: child ?? const SizedBox.shrink(),
+              );
               final color = context.select<PlayerState, Color?>(
                 (state) => state.themeColor,
               );
-              if (color == null) return child ?? const SizedBox.shrink();
+              if (color == null) return framedChild;
 
               // Read the brightness without Theme.of: the builder context may
               // sit above the static theme depending on MaterialApp's
@@ -289,7 +293,7 @@ class _SonataAppState extends State<SonataApp> {
                           : AppTheme.darkTheme)
                       .copyWith(colorScheme: seedScheme);
 
-              return Theme(data: themed, child: child!);
+              return Theme(data: themed, child: framedChild);
             },
             home: const MainNavigation(),
           );
