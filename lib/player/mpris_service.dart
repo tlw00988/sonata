@@ -88,28 +88,18 @@ class MprisService {
   bool _lastCanSeek = false;
 
   MprisService({
-    required mk.Player player,
-    required PlayerState state,
-    required Future<void> Function() onPlay,
-    required Future<void> Function() onPause,
-    required Future<void> Function() onStop,
-    required Future<void> Function(Duration) onSeek,
-    required Future<void> Function() onNext,
-    required Future<void> Function() onPrevious,
-    required Future<void> Function(double) onSetVolume,
-    required void Function(bool) onSetShuffle,
-    required void Function(bool) onSetRepeat,
-  }) : _player = player,
-       _state = state,
-       _onPlay = onPlay,
-       _onPause = onPause,
-       _onStop = onStop,
-       _onSeek = onSeek,
-       _onNext = onNext,
-       _onPrevious = onPrevious,
-       _onSetVolume = onSetVolume,
-       _onSetShuffle = onSetShuffle,
-       _onSetRepeat = onSetRepeat;
+    required this._player,
+    required this._state,
+    required this._onPlay,
+    required this._onPause,
+    required this._onStop,
+    required this._onSeek,
+    required this._onNext,
+    required this._onPrevious,
+    required this._onSetVolume,
+    required this._onSetShuffle,
+    required this._onSetRepeat,
+  });
 
   /// Connects to the session D-Bus and exports `/org/mpris/MediaPlayer2`.
   Future<void> start() async {
