@@ -80,7 +80,7 @@ void main() {
       );
 
       expect(find.text('Body'), findsOneWidget);
-      expect(find.bySemanticsLabel('Close'), findsNothing);
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
     });
 
     testWidgets('renders custom titlebar controls when enabled', (
@@ -96,9 +96,9 @@ void main() {
 
       expect(find.text('Sonata'), findsOneWidget);
       expect(find.text('Body'), findsOneWidget);
-      expect(find.bySemanticsLabel('Minimize'), findsOneWidget);
-      expect(find.bySemanticsLabel('Maximize'), findsOneWidget);
-      expect(find.bySemanticsLabel('Close'), findsOneWidget);
+      expect(find.byIcon(Icons.remove_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.crop_square_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     });
   });
 }
