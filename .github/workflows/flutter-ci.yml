@@ -24,26 +24,34 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect native/dependency changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "build_linux=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "build_linux=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          echo "Changed files:"
+          echo "$changed"
+          if echo "$changed" | grep -Eq '^(linux/|pubspec\.yaml$|pubspec\.lock$|\.github/workflows/)'; then
+            echo "build_linux=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_linux=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang \
-            cmake \
-            ninja-build \
-            pkg-config \
-            libgtk-3-dev \
-            liblzma-dev \
-            libasound2-dev \
-            libmpv-dev \
-            libsecret-1-dev
 
       - name: Get dependencies
         run: flutter pub get
@@ -57,13 +65,29 @@ jobs:
       - name: Test
         run: flutter test
 
+      - name: Install Linux dependencies
+        if: steps.changes.outputs.build_linux == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev \
+            libasound2-dev \
+            libmpv-dev \
+            libsecret-1-dev
+
       - name: Build Linux
+        if: steps.changes.outputs.build_linux == 'true'
         run: flutter build linux --release
 
   debug-build:
     name: Debug Build
     needs: analyze
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')) }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
     uses: ./.github/workflows/debug-build.yml
     permissions:
       contents: read
