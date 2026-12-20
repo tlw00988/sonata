@@ -835,7 +835,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   Expanded(
                     child: QueueView(
                       showHeader: false,
-                      onClearQueue: () => playerState.clearQueue(),
+                      onClearQueue: () =>
+                          context.read<PlayerController>().clearQueue(),
                     ),
                   ),
                 ],
@@ -920,7 +921,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   Expanded(
                     child: QueueView(
                       showHeader: false,
-                      onClearQueue: () => playerState.clearQueue(),
+                      onClearQueue: () =>
+                          context.read<PlayerController>().clearQueue(),
                     ),
                   ),
                 ],

@@ -168,24 +168,39 @@ class LocalFileRepository {
   static bool _isDriveRoot(String path) =>
       path.length == 3 && path[1] == ':' && path[0] != path[2];
 
-  Future<void> _scanDirectory(Directory dir, List<Track> tracks) async {
+  static String? _fileExtension(String filePath) {
+    final name = filePath.split(RegExp(r'[/\\]')).last;
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0 || dot == name.length - 1) return null;
+    return name.substring(dot).toLowerCase();
+  }
+
+  Future<void> _scanDirectory(Directory root, List<Track> tracks) async {
+    final pending = <Directory>[root];
     try {
-      await for (final entity in dir.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        if (entity is File) {
-          final extension = '.${entity.path.split('.').last.toLowerCase()}';
-          if (_audioExtensions.contains(extension)) {
-            final track = await trackFromFile(entity.path);
-            if (track != null) {
-              tracks.add(track);
+      while (pending.isNotEmpty) {
+        final current = pending.removeLast();
+        try {
+          await for (final entity in current.list(
+            recursive: false,
+            followLinks: false,
+          )) {
+            if (entity is Directory) {
+              pending.add(entity);
+            } else if (entity is File) {
+              final ext = _fileExtension(entity.path);
+              if (ext != null && _audioExtensions.contains(ext)) {
+                final track = await trackFromFile(entity.path);
+                if (track != null) {
+                  tracks.add(track);
+                }
+              }
             }
           }
+        } catch (_) {
+          // Skip unreadable subdirectories without aborting sibling folders.
         }
       }
-    } catch (e) {
-      // Ignore permission errors
     } finally {
       _dirIndex.clear();
     }

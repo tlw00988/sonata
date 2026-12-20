@@ -46,7 +46,7 @@ class QueueView extends StatelessWidget {
                   index: index,
                   isCurrent: index == playerState.currentIndex,
                   onTap: () => _playAtIndex(context, playerState, index),
-                  onRemove: () => _removeFromQueue(playerState, index),
+                  onRemove: () => _removeFromQueue(context, index),
                 ),
               ),
             ),
@@ -132,12 +132,11 @@ class QueueView extends StatelessWidget {
   }
 
   void _playAtIndex(BuildContext context, PlayerState playerState, int index) {
-    final controller = context.read<PlayerController>();
-    controller.playQueue(playerState.queue, startIndex: index);
+    context.read<PlayerController>().playQueueIndex(index);
   }
 
-  void _removeFromQueue(PlayerState playerState, int index) {
-    playerState.removeFromQueue(index);
+  void _removeFromQueue(BuildContext context, int index) {
+    context.read<PlayerController>().removeFromQueue(index);
   }
 }
 
