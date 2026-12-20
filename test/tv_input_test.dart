@@ -346,4 +346,51 @@ void main() {
       expect(queueCount, 0);
     });
   });
+
+  group('硬件媒体键与详情页菜单键', () {
+    testWidgets('媒体键在任意页面都能直接控制播放、切歌与快进快退', (tester) async {
+      await pumpHost(tester, initialTab: 1);
+      int toggles = 0;
+      int plays = 0;
+      int pauses = 0;
+      controller.togglePlayPause = () {
+        toggles++;
+      };
+      controller.play = () {
+        plays++;
+      };
+      controller.pause = () {
+        pauses++;
+      };
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaPlayPause);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaPlay);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaPause);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaTrackNext);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaTrackPrevious);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaFastForward);
+      await tester.sendKeyEvent(LogicalKeyboardKey.mediaRewind);
+      await tester.pump();
+
+      expect(toggles, 1);
+      expect(plays, 1);
+      expect(pauses, 1);
+      expect(nextCount, 1);
+      expect(prevCount, 1);
+      expect(seekCount, 2);
+      expect(seekDelta, -TvInputController.seekStepMs);
+    });
+
+    testWidgets('不在播放页短按菜单键会先 popToHome 再回到播放页并开关队列', (tester) async {
+      await pumpHost(tester, initialTab: 1);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.contextMenu);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.contextMenu);
+      await tester.pump();
+
+      expect(popHomeCount, 1);
+      expect(tabIndex.value, 0);
+      expect(queueCount, 1);
+    });
+  });
 }
