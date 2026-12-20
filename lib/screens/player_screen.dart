@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../player/player.dart';
 import '../tv/tv.dart';
@@ -222,107 +222,94 @@ class _PlayerScreenState extends State<PlayerScreen>
     Color themeColor,
     Track? track,
   ) {
-    return AnimatedBuilder(
-      animation: _glowAnimation,
-      builder: (context, _) {
-        return Positioned.fill(
-          child: Stack(
-            children: [
-              // Blurred cover background
-              if (track != null &&
-                  track.coverArt.isNotEmpty &&
-                  coverImageProvider(context, track.coverArt) != null)
-                Positioned.fill(
-                  child: Image(
-                    image: coverImageProvider(context, track.coverArt)!,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    errorBuilder: (ctx, err, st) => const SizedBox(),
-                  ),
-                ),
-              // Dark blur overlay
-              Positioned.fill(
-                child: Container(color: Colors.black.withValues(alpha: 0.75)),
+    final coverProvider = track != null && track.coverArt.isNotEmpty
+        ? coverImageProvider(context, track.coverArt)
+        : null;
+
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          // Static cover background (drawn once, outside the glow animation)
+          if (coverProvider != null)
+            Positioned.fill(
+              child: Image(
+                image: coverProvider,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                filterQuality: FilterQuality.low,
+                errorBuilder: (ctx, err, st) => const SizedBox(),
               ),
-              // Gaussian blur
-              if (track != null &&
-                  track.coverArt.isNotEmpty &&
-                  coverImageProvider(context, track.coverArt) != null)
-                Positioned.fill(
-                  child: ClipRect(
-                    child: Image(
-                      image: coverImageProvider(context, track.coverArt)!,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
-                      filterQuality: FilterQuality.low,
-                      errorBuilder: (ctx, err, st) => const SizedBox(),
-                    ),
-                  ),
-                ),
-              // Re-apply blur via color overlay (simulated)
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      colors: [
-                        Colors.black.withValues(alpha: 0.6),
-                        Colors.black.withValues(alpha: 0.85),
-                      ],
-                    ),
-                  ),
+            ),
+          // Dark radial overlay
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  colors: [
+                    Colors.black.withValues(alpha: 0.65),
+                    Colors.black.withValues(alpha: 0.88),
+                  ],
                 ),
               ),
-              // Dynamic orb 1 (top-left)
-              Positioned(
-                top: -128,
-                left: -128,
-                child: Container(
-                  width: 600,
-                  height: 600,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: themeColor.withValues(
-                      alpha: 0.4 * _glowAnimation.value,
-                    ),
-                  ),
-                ),
-              ),
-              // Dynamic orb 2 (bottom-right)
-              Positioned(
-                bottom: -128,
-                right: -128,
-                child: Container(
-                  width: 600,
-                  height: 600,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: themeColor.withValues(
-                      alpha: 0.3 * _glowAnimation.value,
-                    ),
-                  ),
-                ),
-              ),
-              // Vignette overlay
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black,
-                        Colors.black.withValues(alpha: 0.3),
-                        Colors.black.withValues(alpha: 0.6),
-                      ],
-                      stops: const [0.0, 0.4, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        );
-      },
+          // Only the dynamic orbs rebuild on each animation frame
+          AnimatedBuilder(
+            animation: _glowAnimation,
+            builder: (context, _) {
+              return Stack(
+                children: [
+                  Positioned(
+                    top: -128,
+                    left: -128,
+                    child: Container(
+                      width: 600,
+                      height: 600,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: themeColor.withValues(
+                          alpha: 0.4 * _glowAnimation.value,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -128,
+                    right: -128,
+                    child: Container(
+                      width: 600,
+                      height: 600,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: themeColor.withValues(
+                          alpha: 0.3 * _glowAnimation.value,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          // Vignette overlay
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black,
+                    Colors.black.withValues(alpha: 0.3),
+                    Colors.black.withValues(alpha: 0.6),
+                  ],
+                  stops: const [0.0, 0.4, 1.0],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -91,7 +91,11 @@ class LocalFileRepository {
   Future<List<String>> defaultDirectories() async {
     final directories = <String>[];
 
-    // Android/iOS app-specific storage
+    // Android public + app-specific storage
+    if (Platform.isAndroid) {
+      directories.add('/storage/emulated/0/Music');
+      directories.add('/storage/emulated/0/Download');
+    }
     try {
       final extDir = await getExternalStorageDirectory();
       if (extDir != null) {
@@ -100,6 +104,16 @@ class LocalFileRepository {
       }
     } catch (e) {
       // Not on Android, or the platform channel is unavailable.
+    }
+
+    // iOS app Documents directory (visible in the Files app)
+    if (Platform.isIOS) {
+      try {
+        final docsDir = await getApplicationDocumentsDirectory();
+        directories.add(docsDir.path);
+      } catch (e) {
+        // Platform channel unavailable in tests.
+      }
     }
 
     // Windows
@@ -324,8 +338,9 @@ class LocalFileRepository {
     }
 
     // Cover named after the audio file itself: `song.mp3` → `song.jpg`.
+    final lowerBase = base.toLowerCase();
     for (final extension in _sidecarCoverExtensions) {
-      final hit = index['$base$extension'];
+      final hit = index['$lowerBase$extension'];
       if (hit != null) return hit;
     }
     return null;

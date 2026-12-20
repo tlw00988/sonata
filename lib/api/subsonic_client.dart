@@ -26,14 +26,17 @@ class SubsonicClient {
         InterceptorsWrapper(
           onRequest: (options, handler) {
             if (kDebugMode) {
-              print('REQUEST[${options.method}] => ${options.uri}');
+              print(
+                'REQUEST[${options.method}] => ${_redactedUri(options.uri)}',
+              );
             }
             handler.next(options);
           },
           onResponse: (response, handler) {
             if (kDebugMode) {
               print(
-                'RESPONSE[${response.statusCode}] => ${response.requestOptions.uri}',
+                'RESPONSE[${response.statusCode}] => '
+                '${_redactedUri(response.requestOptions.uri)}',
               );
             }
             handler.next(response);
@@ -41,7 +44,8 @@ class SubsonicClient {
           onError: (error, handler) {
             if (kDebugMode) {
               print(
-                'ERROR[${error.response?.statusCode}] => ${error.requestOptions.uri}: ${error.message}',
+                'ERROR[${error.response?.statusCode}] => '
+                '${_redactedUri(error.requestOptions.uri)}: ${error.message}',
               );
             }
             handler.next(error);
@@ -247,7 +251,20 @@ class SubsonicClient {
   }
 
   Future<String?> getLyrics(String artist, String title) async {
-    return null;
+    try {
+      final result = await _get(
+        '/rest/getLyrics',
+        queryParams: {'artist': artist, 'title': title},
+      );
+      final lyrics = result['subsonic-response']?['lyrics'];
+      if (lyrics is Map<String, dynamic>) {
+        final value = lyrics['value']?.toString().trim();
+        if (value != null && value.isNotEmpty) return value;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
   }
 
   Future<String?> getLyricsBySongId(String songId) async {
@@ -460,6 +477,9 @@ String _describeSocket(SocketException e) {
   if (msg.contains('timed out')) return '连接超时 —— 地址不通或被防火墙丢包';
   return '网络错误：$msg${code == null ? '' : '（errno $code）'}';
 }
+
+String _redactedUri(Uri uri) =>
+    '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}${uri.path}';
 
 String _clip(String s) {
   final flat = s.replaceAll(RegExp(r'\s+'), ' ').trim();

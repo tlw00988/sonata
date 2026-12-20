@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  material_ui: ^1.14.0
   intl: any
   cupertino_icons: ^1.0.8
   
@@ -39,10 +40,7 @@ dependencies:
   cached_network_image: ^4.0.0
   
   # Dynamic color (Material You)
-  # 2.x 的 DynamicColorBuilder 交回的是 package:material_ui 的 ColorScheme，
-  # 跟 flutter/material 的 ColorScheme 是两个类，没法喂给 ThemeData；
-  # 升级需要自己重写一遍 corepalette → ColorScheme 的转换，暂留 1.x。
-  dynamic_color: ^1.9.0
+  dynamic_color: ^2.1.0
   
   # Storage
   shared_preferences: ^2.2.2

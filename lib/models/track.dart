@@ -12,6 +12,7 @@ class Track {
   final String coverArt;
   final String path;
   final bool isVideo;
+  final bool starred;
 
   Track({
     required this.id,
@@ -27,9 +28,16 @@ class Track {
     this.coverArt = '',
     this.path = '',
     this.isVideo = false,
+    this.starred = false,
   });
 
   factory Track.fromJson(Map<String, dynamic> json) {
+    final starredRaw = json['starred'];
+    final isStarred =
+        starredRaw == true ||
+        (starredRaw is String &&
+            starredRaw.isNotEmpty &&
+            starredRaw != 'false');
     return Track(
       id: json['id']?.toString() ?? '',
       title: json['title']?.toString() ?? '',
@@ -44,6 +52,7 @@ class Track {
       coverArt: json['coverArt']?.toString() ?? '',
       path: json['path']?.toString() ?? '',
       isVideo: json['isVideo'] == 'true' || json['isVideo'] == true,
+      starred: isStarred,
     );
   }
 
@@ -62,12 +71,17 @@ class Track {
       'coverArt': coverArt,
       'path': path,
       'isVideo': isVideo,
+      'starred': starred,
     };
   }
 
   String get formattedDuration {
-    final minutes = duration ~/ 60;
+    final hours = duration ~/ 3600;
+    final minutes = (duration % 3600) ~/ 60;
     final seconds = duration % 60;
+    if (hours > 0) {
+      return '$hours:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    }
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 
@@ -89,6 +103,7 @@ class Track {
     String? coverArt,
     String? path,
     bool? isVideo,
+    bool? starred,
   }) {
     return Track(
       id: id ?? this.id,
@@ -104,6 +119,7 @@ class Track {
       coverArt: coverArt ?? this.coverArt,
       path: path ?? this.path,
       isVideo: isVideo ?? this.isVideo,
+      starred: starred ?? this.starred,
     );
   }
 }

@@ -1,12 +1,13 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api/api.dart';
+import '../app.dart' show UpdateRepositoryCallback;
 import '../credentials.dart';
 import '../l10n/app_localizations.dart';
 
@@ -101,7 +102,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('server_url', _serverUrlController.text.trim());
+    final serverUrl = _serverUrlController.text.trim().replaceAll(
+      RegExp(r'/+$'),
+      '',
+    );
+    await prefs.setString('server_url', serverUrl);
     await prefs.setString('username', _usernameController.text.trim());
     await Credentials().writePassword(_passwordController.text.trim());
     await Credentials().writeApiKey(_apiKeyController.text.trim());
@@ -200,7 +205,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    final updateRepo = context.read<Function(String, String, String)>();
+    final updateRepo = context.read<UpdateRepositoryCallback>();
+    final serverUrl = _serverUrlController.text.trim().replaceAll(
+      RegExp(r'/+$'),
+      '',
+    );
 
     setState(() {
       _isTesting = true;
@@ -211,10 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final auth = apiKey.isNotEmpty
           ? SubsonicAuth(username: 'unused', apiKey: apiKey)
           : SubsonicAuth(username: username, password: password);
-      final client = SubsonicClient(
-        baseUrl: _serverUrlController.text.trim().replaceAll(RegExp(r'/$'), ''),
-        auth: auth,
-      );
+      final client = SubsonicClient(baseUrl: serverUrl, auth: auth);
 
       final failure = await client.pingWithReason();
 
@@ -224,12 +230,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _isConnected = failure == null;
         _connectionError = failure == null
             ? null
-            : loc.connectionError(
-                '$failure${_lanHint(_serverUrlController.text.trim())}',
-              );
+            : loc.connectionError('$failure${_lanHint(serverUrl)}');
         if (failure == null) {
+          _serverUrlController.text = serverUrl;
           _saveSettings();
-          updateRepo(_serverUrlController.text.trim(), username, password);
+          updateRepo(
+            serverUrl,
+            username: username,
+            password: password,
+            apiKey: apiKey,
+          );
         }
       });
     } catch (e) {

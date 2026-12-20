@@ -6,7 +6,7 @@
 // flutter_secure_storage 在 Linux 上走真实 D-Bus，FakeAsync 里永远跑不完，
 // 必须放到 tester.runAsync() 里让真实事件循环推进。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
