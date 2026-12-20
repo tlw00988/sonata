@@ -227,22 +227,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       if (!mounted) return;
 
-      setState(() {
-        _isConnected = failure == null;
-        _connectionError = failure == null
-            ? null
-            : loc.connectionError('$failure${_lanHint(serverUrl)}');
-        if (failure == null) {
-          _serverUrlController.text = serverUrl;
-          _saveSettings();
-          updateRepo(
-            serverUrl,
-            username: username,
-            password: password,
-            apiKey: apiKey,
+      if (failure == null) {
+        _serverUrlController.text = serverUrl;
+        await _saveSettings();
+        if (!mounted) return;
+        updateRepo(
+          serverUrl,
+          username: username,
+          password: password,
+          apiKey: apiKey,
+        );
+        setState(() {
+          _isConnected = true;
+          _connectionError = null;
+        });
+      } else {
+        setState(() {
+          _isConnected = false;
+          _connectionError = loc.connectionError(
+            '$failure${_lanHint(serverUrl)}',
           );
-        }
-      });
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
