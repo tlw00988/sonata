@@ -54,7 +54,9 @@ Future<void> _pumpAt(WidgetTester tester, int width, {_SeekCb? onSeek}) async {
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: Column(children: [_buildDock(onSeek: onSeek)])),
+      home: Scaffold(
+        body: Column(children: [_buildDock(onSeek: onSeek)]),
+      ),
     ),
   );
 }
