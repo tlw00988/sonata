@@ -96,10 +96,19 @@ class PlayerState extends ChangeNotifier {
       if (_queue.isEmpty) {
         _currentIndex = -1;
         _currentTrack = null;
+        _isFavorite = false;
+        _position = Duration.zero;
+        _duration = Duration.zero;
       } else if (index < _currentIndex) {
         _currentIndex--;
       } else if (index == _currentIndex) {
         _currentIndex = _currentIndex.clamp(0, _queue.length - 1);
+        final next = _queue[_currentIndex];
+        _currentTrack = next;
+        _isFavorite = next.starred;
+        _position = Duration.zero;
+        _duration = Duration(seconds: next.duration);
+        _error = null;
       }
       notifyListeners();
     }

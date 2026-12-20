@@ -30,6 +30,9 @@ class PlayerController extends ChangeNotifier {
   /// 自增令牌，用于丢弃已经切歌之后才返回的过期歌词结果。
   int _lyricsRequest = 0;
 
+  /// 自增令牌，防止快速连续切歌时旧的 playTrack 晚返回覆写当前曲目。
+  int _playTrackRequest = 0;
+
   PlayerState get state => _state;
 
   PlayerController({PlayerState? state}) : _state = state ?? PlayerState() {
@@ -138,8 +141,7 @@ class PlayerController extends ChangeNotifier {
       // 单曲循环不换曲目，封面地址也没变，主动把主题色再套用一次，
       // 避免循环回到同一首时主题色被清掉后不再恢复。
       _syncThemeColor(finished);
-      seek(Duration.zero);
-      play();
+      unawaited(_restartCurrentTrack());
     } else if (_state.playNext() && _state.currentTrack != null) {
       playTrack(_state.currentTrack!);
     } else {
@@ -166,7 +168,21 @@ class PlayerController extends ChangeNotifier {
     return track.coverArt;
   }
 
+  Future<void> _restartCurrentTrack() async {
+    final request = _playTrackRequest;
+    try {
+      await _player.seek(Duration.zero);
+      if (request != _playTrackRequest) return;
+      _state.setPosition(Duration.zero);
+      _mpris?.emitSeeked(Duration.zero);
+      await _player.play();
+    } catch (e) {
+      _state.setError('Failed to restart track: $e');
+    }
+  }
+
   Future<void> playTrack(Track track, {String? streamUrl}) async {
+    final request = ++_playTrackRequest;
     try {
       _state.setError(null);
 
@@ -179,6 +195,8 @@ class PlayerController extends ChangeNotifier {
       }
 
       await _player.open(mk.Media(url));
+      if (request != _playTrackRequest) return;
+
       _state.setCurrentTrack(trackWithFullArt);
       // 主题色在这里兜底：封面组件只在图片地址变化时才重新取色，
       // 循环播放同一首时地址不变，必须由播放流程自己补上。
@@ -190,6 +208,7 @@ class PlayerController extends ChangeNotifier {
         unawaited(scrobble(trackWithFullArt, submission: false));
       }
     } catch (e) {
+      if (request != _playTrackRequest) return;
       _state.setError('Failed to play track: $e');
       if (kDebugMode) {
         print('Play error: $e');
@@ -251,6 +270,9 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _stopPlayerOnly() async {
+    _playTrackRequest++;
+    _lyricsRequest++;
+    _themeColorRequest++;
     try {
       await _player.stop();
       _state.setPlaybackState(PlaybackState.stopped);
@@ -320,6 +342,22 @@ class PlayerController extends ChangeNotifier {
     _state.addToQueue(trackWithArt);
   }
 
+  Future<void> removeFromQueue(int index) async {
+    if (index < 0 || index >= _state.queue.length) return;
+    final removedCurrent = index == _state.currentIndex;
+    _state.removeFromQueue(index);
+    if (!_state.hasQueue) {
+      await stop();
+    } else if (removedCurrent && _state.currentTrack != null) {
+      await playTrack(_state.currentTrack!);
+    }
+  }
+
+  Future<void> clearQueue() async {
+    _state.clearQueue();
+    await stop();
+  }
+
   void setShuffle(bool enabled) {
     _state.setShuffle(enabled);
   }
@@ -379,13 +417,13 @@ class PlayerController extends ChangeNotifier {
   Future<void> toggleFavorite(Track track) async {
     if (_repository == null || track.isLocal) return;
 
+    final targetFavorite = !_state.isFavorite;
     try {
-      if (_state.isFavorite) {
-        final ok = await _repository!.unstar(track.id);
-        if (ok) _state.setFavorite(false);
-      } else {
-        final ok = await _repository!.star(track.id);
-        if (ok) _state.setFavorite(true);
+      final ok = targetFavorite
+          ? await _repository!.star(track.id)
+          : await _repository!.unstar(track.id);
+      if (ok && _state.currentTrack?.id == track.id) {
+        _state.setFavorite(targetFavorite);
       }
     } catch (e) {
       if (kDebugMode) print('Failed to toggle favorite: $e');

@@ -5,6 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'auth.dart';
 import '../models/models.dart';
 
+class SubsonicApiException implements Exception {
+  final Object? code;
+  final String message;
+
+  const SubsonicApiException({this.code, required this.message});
+
+  @override
+  String toString() => 'SubsonicApiException($code): $message';
+}
+
 class SubsonicClient {
   final Dio _dio;
   final SubsonicAuth _auth;
@@ -59,16 +69,30 @@ class SubsonicClient {
   Future<Map<String, dynamic>> _get(
     String path, {
     Map<String, dynamic>? queryParams,
+    bool checkSubsonicStatus = true,
   }) async {
     final params = {..._defaultParams(), ...?queryParams};
     final response = await _dio.get(path, queryParameters: params);
     final data = response.data;
-    if (data is Map<String, dynamic>) return data;
-    // 常见于把网页地址填进来了：返回 200 + HTML。
-    throw FormatException(
-      '响应不是 JSON，实际是 ${data.runtimeType}'
-      '${data is String && data.trim().isNotEmpty ? '：${_clip(data)}' : ''}',
-    );
+    if (data is! Map<String, dynamic>) {
+      // 常见于把网页地址填进来了：返回 200 + HTML。
+      throw FormatException(
+        '响应不是 JSON，实际是 ${data.runtimeType}'
+        '${data is String && data.trim().isNotEmpty ? '：${_clip(data)}' : ''}',
+      );
+    }
+    if (checkSubsonicStatus) {
+      final sub = data['subsonic-response'];
+      if (sub is Map<String, dynamic> && sub['status'] == 'failed') {
+        final err = sub['error'];
+        final code = err is Map ? err['code'] : null;
+        final message = err is Map && err['message'] != null
+            ? err['message'].toString()
+            : 'Subsonic request failed';
+        throw SubsonicApiException(code: code, message: message);
+      }
+    }
+    return data;
   }
 
   Future<bool> ping() async => await pingWithReason() == null;
@@ -80,7 +104,7 @@ class SubsonicClient {
     // 地址里不含 query，凭据（t/s/apiKey）绝不进提示框。
     final endpoint = '$baseUrl/rest/ping';
     try {
-      final result = await _get('/rest/ping');
+      final result = await _get('/rest/ping', checkSubsonicStatus: false);
       final subsonicResponse = result['subsonic-response'];
       if (subsonicResponse is! Map<String, dynamic>) {
         final keys = result.keys.take(5).join(', ');
@@ -118,16 +142,12 @@ class SubsonicClient {
   }
 
   Future<Album?> getAlbum(String id) async {
-    try {
-      final result = await _get('/rest/getAlbum', queryParams: {'id': id});
-      final albumJson = result['subsonic-response']?['album'];
-      if (albumJson != null) {
-        return Album.fromJson(albumJson as Map<String, dynamic>);
-      }
-      return null;
-    } catch (e) {
-      return null;
+    final result = await _get('/rest/getAlbum', queryParams: {'id': id});
+    final albumJson = result['subsonic-response']?['album'];
+    if (albumJson != null) {
+      return Album.fromJson(albumJson as Map<String, dynamic>);
     }
+    return null;
   }
 
   Future<List<Track>> getSongs({
@@ -137,41 +157,32 @@ class SubsonicClient {
     int? size,
     int? offset,
   }) async {
-    try {
-      final result = await _get(
-        '/rest/getRandomSongs',
-        queryParams: {
-          'genre': ?genre,
-          'fromYear': ?fromYear,
-          'toYear': ?toYear,
-          if (size != null) 'size': size.toString(),
-          if (offset != null) 'offset': offset.toString(),
-        },
-      );
-      final songsJson =
-          result['subsonic-response']?['randomSongs']?['song']
-              as List<dynamic>? ??
-          [];
-      return songsJson
-          .map((json) => Track.fromJson(json as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      return [];
-    }
+    final result = await _get(
+      '/rest/getRandomSongs',
+      queryParams: {
+        'genre': ?genre,
+        'fromYear': ?fromYear,
+        'toYear': ?toYear,
+        if (size != null) 'size': size.toString(),
+        if (offset != null) 'offset': offset.toString(),
+      },
+    );
+    final songsJson =
+        result['subsonic-response']?['randomSongs']?['song']
+            as List<dynamic>? ??
+        [];
+    return songsJson
+        .map((json) => Track.fromJson(json as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<Track>> getSongsByAlbum(String albumId) async {
-    try {
-      final result = await _get('/rest/getAlbum', queryParams: {'id': albumId});
-      final songsJson =
-          result['subsonic-response']?['album']?['song'] as List<dynamic>? ??
-          [];
-      return songsJson
-          .map((json) => Track.fromJson(json as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      return [];
-    }
+    final result = await _get('/rest/getAlbum', queryParams: {'id': albumId});
+    final songsJson =
+        result['subsonic-response']?['album']?['song'] as List<dynamic>? ?? [];
+    return songsJson
+        .map((json) => Track.fromJson(json as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<Track>> search({
@@ -213,16 +224,12 @@ class SubsonicClient {
   }
 
   Future<Playlist?> getPlaylist(String id) async {
-    try {
-      final result = await _get('/rest/getPlaylist', queryParams: {'id': id});
-      final playlistJson = result['subsonic-response']?['playlist'];
-      if (playlistJson != null) {
-        return Playlist.fromJson(playlistJson as Map<String, dynamic>);
-      }
-      return null;
-    } catch (e) {
-      return null;
+    final result = await _get('/rest/getPlaylist', queryParams: {'id': id});
+    final playlistJson = result['subsonic-response']?['playlist'];
+    if (playlistJson != null) {
+      return Playlist.fromJson(playlistJson as Map<String, dynamic>);
     }
+    return null;
   }
 
   String getCoverArtUrl(String coverArtId, {int? size}) {
