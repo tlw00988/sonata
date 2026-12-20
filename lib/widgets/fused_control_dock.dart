@@ -50,11 +50,19 @@ class FusedControlDock extends StatefulWidget {
 
 class _FusedControlDockState extends State<FusedControlDock> {
   final GlobalKey _barKey = GlobalKey();
+  final GlobalKey _centerControlsKey = GlobalKey();
+  final GlobalKey _rightSectionKey = GlobalKey();
   final LayerLink _volumeLink = LayerLink();
   final OverlayPortalController _volumeOverlay = OverlayPortalController();
 
   /// 时间显示当前是否持有焦点，用来画进度条的焦点描边。
   bool _seekFocused = false;
+
+  /// 水平拖拽预览进度（松手时才真正提交 onSeek，避免拖动中音频反复卡顿）。
+  double? _dragProgress;
+
+  /// 桌面端鼠标悬停在可跳转空白区时的预览进度。
+  double? _hoverProgress;
 
   /// 遥控器进度步长。长按方向键时系统会发 KeyRepeatEvent 连续快进。
   static const int _seekStepMs = 5000;
@@ -74,6 +82,12 @@ class _FusedControlDockState extends State<FusedControlDock> {
   /// 滑条比弹出式音量开关多占约 52px。宽度不够时改用弹出式开关（紧凑布局
   /// 本来就是这么做的），否则 500~560 的窄窗口下右侧区域会溢出。
   static const double _inlineVolumeMinWidth = 560;
+
+  /// 单击跳转时，在按钮区域两侧预留的防误触缓冲宽度。
+  static const double _controlSafePadding = 12.0;
+
+  /// 悬浮时间气泡宽度估计值，用于左右边缘防裁切。
+  static const double _previewPillHalfWidth = 26.0;
 
   /// 时间显示同时也是遥控器的进度条：左右键快退/快进，上下键照常把焦点
   /// 移出这根进度条。返回 [KeyEventResult.handled] 才不会被应用级的
@@ -105,7 +119,15 @@ class _FusedControlDockState extends State<FusedControlDock> {
     final colorScheme = Theme.of(context).colorScheme;
     final loc = AppLocalizations.of(context)!;
     final accent = widget.themeColor ?? colorScheme.primary;
-    final progress = widget.playerState.progress.clamp(0.0, 1.0);
+    final hasDuration = widget.playerState.duration.inMilliseconds > 0;
+    final isDragging = _dragProgress != null;
+    final rawProgress = isDragging
+        ? _dragProgress!
+        : widget.playerState.progress;
+    final displayProgress = rawProgress.clamp(0.0, 1.0);
+    final previewProgress = hasDuration
+        ? (_dragProgress ?? _hoverProgress)
+        : null;
     final screenWidth = MediaQuery.of(context).size.width;
     final isSmall = screenWidth < _compactBreakpoint;
     // 横向空间不够时先舍弃装饰性内容，保证中间播放键和右侧进度/收藏/队列
@@ -128,94 +150,213 @@ class _FusedControlDockState extends State<FusedControlDock> {
         isSmall ? 12 : 24,
         isSmall ? 12 : 16,
       ),
-      child: Container(
-        key: _barKey,
-        height: isSmall ? 56 : 64,
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.4),
-              blurRadius: 30,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Background + progress fill layer (handles seek only on bar area,
-            // never stealing taps from control buttons rendered above it).
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => _handleSeek(d.globalPosition),
-                onHorizontalDragUpdate: (d) => _handleSeek(d.globalPosition),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF120F0D).withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: progress,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.45),
-                            border: Border(
-                              right: BorderSide(
-                                color: accent.withValues(alpha: 0.9),
-                                width: 2,
+      child: MouseRegion(
+        cursor: _hoverProgress != null && hasDuration
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        onHover: (event) => _handleHover(event.position),
+        onExit: (_) {
+          if (_hoverProgress != null) {
+            setState(() => _hoverProgress = null);
+          }
+        },
+        child: Container(
+          key: _barKey,
+          height: isSmall ? 56 : 64,
+          decoration: BoxDecoration(
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 30,
+                offset: const Offset(0, -5),
+              ),
+            ],
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final barWidth = constraints.maxWidth;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Background + progress fill layer (handles seek only on bar
+                  // area; taps near buttons are ignored to prevent accidental
+                  // seeks, and horizontal drags preview until release).
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => _handleTapSeek(d.globalPosition),
+                      onHorizontalDragStart: (d) =>
+                          _handleDragUpdate(d.globalPosition),
+                      onHorizontalDragUpdate: (d) =>
+                          _handleDragUpdate(d.globalPosition),
+                      onHorizontalDragEnd: (_) => _handleDragEnd(),
+                      onHorizontalDragCancel: _handleDragCancel,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(
+                            0xFF120F0D,
+                          ).withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Stack(
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: displayProgress,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: accent.withValues(
+                                        alpha: isDragging ? 0.55 : 0.45,
+                                      ),
+                                      border: Border(
+                                        right: BorderSide(
+                                          color: accent.withValues(
+                                            alpha: isDragging ? 1.0 : 0.9,
+                                          ),
+                                          width: isDragging ? 3 : 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (_hoverProgress != null &&
+                                  !isDragging &&
+                                  hasDuration)
+                                Positioned(
+                                  left: (_hoverProgress! * barWidth).clamp(
+                                    0.0,
+                                    (barWidth - 1.5).clamp(0.0, barWidth),
+                                  ),
+                                  top: 0,
+                                  bottom: 0,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      width: 1.5,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            // Border
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      width: 0.5,
+                  // Border
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isDragging
+                                ? accent.withValues(alpha: 0.6)
+                                : Colors.white.withValues(alpha: 0.12),
+                            width: isDragging ? 1.0 : 0.5,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            // Controls
-            Positioned.fill(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: isSmall ? 12 : 16),
-                child: Row(
-                  children: [
-                    if (showPill) ...[
-                      _buildPillBadge(accent, loc),
-                      const Spacer(),
-                    ],
-                    _buildCenterControls(accent, isSmall: isSmall),
-                    const Spacer(),
-                    // 右侧（时间/音量/收藏/队列）不参与弹性分配：让它按自身
-                    // 完整宽度布局并贴住右边缘，只由两个 Spacer 吸收剩余空间。
-                    // 之前它和两个 Spacer 三等分，窄一点就会被挤到放不下而溢出。
-                    _buildRightSection(
-                      accent,
-                      showInlineVolume: showInlineVolume,
+                  // Floating hover / drag timestamp preview pill above the bar
+                  if (previewProgress != null && barWidth > 0)
+                    _buildPreviewPill(
+                      progress: previewProgress,
+                      barWidth: barWidth,
+                      accent: accent,
+                      isDragging: isDragging,
                     ),
-                  ],
-                ),
+                  // Controls
+                  Positioned.fill(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isSmall ? 12 : 16,
+                      ),
+                      child: Row(
+                        children: [
+                          if (showPill) ...[
+                            _buildPillBadge(accent, loc),
+                            const Spacer(),
+                          ],
+                          _buildCenterControls(accent, isSmall: isSmall),
+                          const Spacer(),
+                          // 右侧（时间/音量/收藏/队列）不参与弹性分配：让它按
+                          // 自身完整宽度布局并贴住右边缘，只由两个 Spacer 吸收
+                          // 剩余空间。之前它和两个 Spacer 三等分，窄一点就会被
+                          // 挤到放不下而溢出。
+                          _buildRightSection(
+                            accent,
+                            showInlineVolume: showInlineVolume,
+                            previewProgress: _dragProgress,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPreviewPill({
+    required double progress,
+    required double barWidth,
+    required Color accent,
+    required bool isDragging,
+  }) {
+    final durationMs = widget.playerState.duration.inMilliseconds;
+    final previewDuration = Duration(
+      milliseconds: (durationMs * progress).round(),
+    );
+    final label = _formatDuration(previewDuration);
+    final rawLeft = progress * barWidth - _previewPillHalfWidth;
+    final maxLeft = (barWidth - _previewPillHalfWidth * 2).clamp(0.0, barWidth);
+    final left = rawLeft.clamp(0.0, maxLeft);
+
+    return Positioned(
+      left: left,
+      top: -28,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xFF120F0D).withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isDragging
+                  ? accent.withValues(alpha: 0.85)
+                  : Colors.white.withValues(alpha: 0.2),
+              width: 0.8,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -316,6 +457,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
 
   Widget _buildCenterControls(Color accent, {bool isSmall = false}) {
     return Row(
+      key: _centerControlsKey,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!isSmall) ...[
@@ -388,14 +530,28 @@ class _FusedControlDockState extends State<FusedControlDock> {
     );
   }
 
-  Widget _buildRightSection(Color accent, {bool showInlineVolume = true}) {
+  Widget _buildRightSection(
+    Color accent, {
+    bool showInlineVolume = true,
+    double? previewProgress,
+  }) {
     final volumeIcon = widget.playerState.volume > 0.5
         ? Icons.volume_up_rounded
         : widget.playerState.volume > 0
         ? Icons.volume_down_rounded
         : Icons.volume_off_rounded;
+    final positionText = previewProgress != null
+        ? _formatDuration(
+            Duration(
+              milliseconds:
+                  (widget.playerState.duration.inMilliseconds * previewProgress)
+                      .round(),
+            ),
+          )
+        : widget.playerState.formattedPosition;
 
     return Row(
+      key: _rightSectionKey,
       mainAxisSize: MainAxisSize.min,
       children: [
         // Time：触摸时只是显示，遥控器上聚焦后左右键就是进度条。
@@ -411,9 +567,9 @@ class _FusedControlDockState extends State<FusedControlDock> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  '${widget.playerState.formattedPosition}/${widget.playerState.formattedDuration}',
-                  style: const TextStyle(
-                    color: Colors.white70,
+                  '$positionText/${widget.playerState.formattedDuration}',
+                  style: TextStyle(
+                    color: previewProgress != null ? accent : Colors.white70,
                     fontSize: 11,
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w500,
@@ -615,13 +771,79 @@ class _FusedControlDockState extends State<FusedControlDock> {
     );
   }
 
-  void _handleSeek(Offset globalPosition) {
+  double? _progressForGlobal(Offset globalPosition) {
     final renderBox = _barKey.currentContext?.findRenderObject() as RenderBox?;
-    if (renderBox == null || renderBox.size.width <= 0) return;
+    if (renderBox == null || renderBox.size.width <= 0) return null;
 
     final localPos = renderBox.globalToLocal(globalPosition);
-    final progress = (localPos.dx / renderBox.size.width).clamp(0.0, 1.0);
+    return (localPos.dx / renderBox.size.width).clamp(0.0, 1.0);
+  }
+
+  bool _isInControlSafeZone(Offset globalPosition) {
+    for (final key in [_centerControlsKey, _rightSectionKey]) {
+      final box = key.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) continue;
+      final topLeft = box.localToGlobal(Offset.zero);
+      final paddedRect = Rect.fromLTWH(
+        topLeft.dx - _controlSafePadding,
+        topLeft.dy - _controlSafePadding,
+        box.size.width + _controlSafePadding * 2,
+        box.size.height + _controlSafePadding * 2,
+      );
+      if (paddedRect.contains(globalPosition)) return true;
+    }
+    return false;
+  }
+
+  void _handleHover(Offset globalPosition) {
+    if (widget.playerState.duration.inMilliseconds <= 0 ||
+        _isInControlSafeZone(globalPosition)) {
+      if (_hoverProgress != null) {
+        setState(() => _hoverProgress = null);
+      }
+      return;
+    }
+    final progress = _progressForGlobal(globalPosition);
+    if (progress != _hoverProgress) {
+      setState(() => _hoverProgress = progress);
+    }
+  }
+
+  void _handleTapSeek(Offset globalPosition) {
+    if (widget.playerState.duration.inMilliseconds <= 0) return;
+    if (_isInControlSafeZone(globalPosition)) return;
+    final progress = _progressForGlobal(globalPosition);
+    if (progress != null) widget.onSeek(progress);
+  }
+
+  void _handleDragUpdate(Offset globalPosition) {
+    if (widget.playerState.duration.inMilliseconds <= 0) return;
+    final progress = _progressForGlobal(globalPosition);
+    if (progress != null && progress != _dragProgress) {
+      setState(() => _dragProgress = progress);
+    }
+  }
+
+  void _handleDragEnd() {
+    final progress = _dragProgress;
+    if (progress == null) return;
+    setState(() => _dragProgress = null);
     widget.onSeek(progress);
+  }
+
+  void _handleDragCancel() {
+    if (_dragProgress == null) return;
+    setState(() => _dragProgress = null);
+  }
+
+  String _formatDuration(Duration d) {
+    final hours = d.inHours;
+    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '$hours:$minutes:$seconds';
+    }
+    return '$minutes:$seconds';
   }
 }
 
