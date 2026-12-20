@@ -28,24 +28,26 @@ Future<void> _requestAndroidNotificationPermission() async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  try {
-    audioHandler = await AudioService.init(
-      builder: () => MusicAudioHandler(),
-      config: const AudioServiceConfig(
-        androidNotificationChannelId: 'io.github.tlw00988.sonata.channel',
-        androidNotificationChannelName: 'Music Playback',
-        androidNotificationOngoing: true,
-        androidStopForegroundOnPause: true,
-        androidShowNotificationBadge: false,
-        fastForwardInterval: Duration(seconds: 10),
-        rewindInterval: Duration(seconds: 10),
-      ),
-    );
-  } catch (e) {
-    if (kDebugMode) {
-      debugPrint('AudioService.init failed, using fallback handler: $e');
+  if (kIsWeb || !Platform.isLinux) {
+    try {
+      audioHandler = await AudioService.init(
+        builder: () => MusicAudioHandler(),
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'io.github.tlw00988.sonata.channel',
+          androidNotificationChannelName: 'Music Playback',
+          androidNotificationOngoing: true,
+          androidStopForegroundOnPause: true,
+          androidShowNotificationBadge: false,
+          fastForwardInterval: Duration(seconds: 10),
+          rewindInterval: Duration(seconds: 10),
+        ),
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('AudioService.init failed, using fallback handler: $e');
+      }
+      audioHandler = MusicAudioHandler();
     }
-    audioHandler = MusicAudioHandler();
   }
   runApp(const SonataApp());
   if (!kIsWeb && Platform.isAndroid) {
