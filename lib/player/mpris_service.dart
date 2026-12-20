@@ -18,11 +18,9 @@ const String _desktopEntry = 'io.github.tlw00988.sonata';
 
 /// Converts an arbitrary track ID into a valid D-Bus object path for MPRIS.
 String mprisTrackObjectPath(String trackId) {
-  final digest = sha256
-      .convert(utf8.encode(trackId))
-      .toString()
-      .substring(0, 24);
-  return '/io/github/tlw00988/sonata/track/$digest';
+  final digest = sha256.convert(utf8.encode(trackId)).toString();
+  return '/io/github/tlw00988/sonata/track/${digest.substring(0, 24)}';
+
 }
 
 /// Maps Sonata's single-track repeat flag to an MPRIS LoopStatus string.
@@ -88,6 +86,7 @@ class MprisService {
   bool _lastCanGoNext = false;
   bool _lastCanGoPrevious = false;
   bool _lastCanPlay = false;
+  bool _lastCanSeek = false;
 
   MprisService({
     required mk.Player player,
@@ -220,8 +219,14 @@ class MprisService {
         : '';
     final metaKey = track == null
         ? ''
-        : '${track.id}|${track.title}|${track.artist}|'
-          '${track.album}|$durUs|$artStr';
+        : [
+            track.id,
+            track.title,
+            track.artist,
+            track.album,
+            durUs,
+            artStr,
+          ].join('|');
     if (force || metaKey != _lastMetadataKey) {
       _lastMetadataKey = metaKey;
       changed['Metadata'] = DBusDict.stringVariant(_metadata);
@@ -262,7 +267,12 @@ class MprisService {
       _lastCanPlay = canPlay;
       changed['CanPlay'] = DBusBoolean(canPlay);
       changed['CanPause'] = DBusBoolean(canPlay);
-      changed['CanSeek'] = DBusBoolean(_canSeek);
+    }
+
+    final canSeek = _canSeek;
+    if (force || canSeek != _lastCanSeek) {
+      _lastCanSeek = canSeek;
+      changed['CanSeek'] = DBusBoolean(canSeek);
     }
 
     if (changed.isNotEmpty) {
@@ -277,11 +287,9 @@ class MprisService {
   void emitSeeked(Duration position) {
     final obj = _object;
     if (obj == null || _disposed) return;
-    obj.emitSignal(
-      _mprisPlayerInterface,
-      'Seeked',
-      [DBusInt64(position.inMicroseconds)],
-    );
+    obj.emitSignal(_mprisPlayerInterface, 'Seeked', [
+      DBusInt64(position.inMicroseconds),
+    ]);
   }
 
   Future<void> dispose() async {
