@@ -389,7 +389,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             child: Text(
               track == null
                   ? AppLocalizations.of(context)!.noTrackPlaying
-                  : isSmall
+                  : (isSmall || track.album.isEmpty)
                   ? '${track.artist} - ${track.title}'
                   : track.album,
               style: TextStyle(
@@ -558,6 +558,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         currentPosition: playerState.position,
         themeColor: themeColor,
         showTranslations: _showTranslations,
+        onSeek: (position) => context.read<PlayerController>().seek(position),
       ),
     );
   }
@@ -777,7 +778,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             child: Container(
               height: MediaQuery.of(context).size.height * 0.55,
               decoration: BoxDecoration(
-                color: const Color(0xFF120F0D),
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(20),
                 ),
@@ -871,7 +872,9 @@ class _PlayerScreenState extends State<PlayerScreen>
             position: _drawerSlideAnimation,
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF120F0D).withValues(alpha: 0.95),
+                color: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerLow.withValues(alpha: 0.96),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.5),

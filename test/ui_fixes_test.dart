@@ -104,6 +104,35 @@ void main() {
       expect(find.text('Original lyric'), findsOneWidget);
       expect(find.text('中文翻译'), findsNothing);
     });
+
+    testWidgets('tapping a synced lyric line calls onSeek with line time', (
+      tester,
+    ) async {
+      Duration? soughtTo;
+      const lrc = '[00:05.00]First line\n[00:12.50]Second line\n';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            backgroundColor: Colors.black,
+            body: CenteredSyncedLyrics(
+              lyrics: lrc,
+              currentPosition: const Duration(seconds: 6),
+              themeColor: Colors.amber,
+              onSeek: (pos) => soughtTo = pos,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Second line'));
+      await tester.pump();
+
+      expect(soughtTo, const Duration(milliseconds: 12500));
+    });
   });
 
   group('FusedControlDock gestures', () {

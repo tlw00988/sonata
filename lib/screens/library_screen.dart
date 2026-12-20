@@ -1016,22 +1016,31 @@ class _AlbumGridTile extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(12),
                   ),
-                  child: album.coverArt.isNotEmpty
-                      ? Image.network(
-                          _resolveCoverArt(context, album.coverArt),
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        )
-                      : Container(
-                          color: colorScheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.album,
-                            size: 48,
-                            color: colorScheme.onSurfaceVariant.withValues(
-                              alpha: 0.3,
-                            ),
+                  child: Builder(
+                    builder: (context) {
+                      final provider = album.coverArt.isNotEmpty
+                          ? coverImageProvider(context, album.coverArt)
+                          : null;
+                      final fallback = Container(
+                        width: double.infinity,
+                        color: colorScheme.surfaceContainerHighest,
+                        child: Icon(
+                          Icons.album,
+                          size: 48,
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.3,
                           ),
                         ),
+                      );
+                      if (provider == null) return fallback;
+                      return Image(
+                        image: provider,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => fallback,
+                      );
+                    },
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1083,20 +1092,34 @@ class _ArtistListTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: colorScheme.surfaceContainerHighest,
-                  backgroundImage: artist.coverArt.isNotEmpty
-                      ? NetworkImage(_resolveCoverArt(context, artist.coverArt))
-                      : null,
-                  child: artist.coverArt.isEmpty
-                      ? Icon(
-                          Icons.person,
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.3,
-                          ),
-                        )
-                      : null,
+                Builder(
+                  builder: (context) {
+                    final provider = artist.coverArt.isNotEmpty
+                        ? coverImageProvider(context, artist.coverArt)
+                        : null;
+                    final fallback = Container(
+                      width: 48,
+                      height: 48,
+                      color: colorScheme.surfaceContainerHighest,
+                      child: Icon(
+                        Icons.person,
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.3,
+                        ),
+                      ),
+                    );
+                    return ClipOval(
+                      child: provider != null
+                          ? Image(
+                              image: provider,
+                              width: 48,
+                              height: 48,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => fallback,
+                            )
+                          : fallback,
+                    );
+                  },
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -1160,25 +1183,33 @@ class _PlaylistTile extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: playlist.coverArt.isNotEmpty
-                      ? Image.network(
-                          _resolveCoverArt(context, playlist.coverArt),
-                          width: 56,
-                          height: 56,
-                          fit: BoxFit.cover,
-                        )
-                      : Container(
-                          width: 56,
-                          height: 56,
-                          color: colorScheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.queue_music,
-                            color: colorScheme.onSurfaceVariant.withValues(
-                              alpha: 0.3,
-                            ),
-                            size: 28,
+                  child: Builder(
+                    builder: (context) {
+                      final provider = playlist.coverArt.isNotEmpty
+                          ? coverImageProvider(context, playlist.coverArt)
+                          : null;
+                      final fallback = Container(
+                        width: 56,
+                        height: 56,
+                        color: colorScheme.surfaceContainerHighest,
+                        child: Icon(
+                          Icons.queue_music,
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.3,
                           ),
+                          size: 28,
                         ),
+                      );
+                      if (provider == null) return fallback;
+                      return Image(
+                        image: provider,
+                        width: 56,
+                        height: 56,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => fallback,
+                      );
+                    },
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
