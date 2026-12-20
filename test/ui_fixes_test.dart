@@ -155,13 +155,13 @@ void main() {
       expect(queueTaps, 1);
       expect(lastSeek, isNull);
 
-      // Tapping the dock center background (where no button sits) seeks.
+      // Tapping the dock bar background (away from center controls) seeks.
       final dockRect = tester.getRect(find.byType(FusedControlDock));
-      await tester.tapAt(Offset(dockRect.center.dx, dockRect.center.dy));
+      await tester.tapAt(Offset(dockRect.left + 100, dockRect.top + 32));
       await tester.pump();
 
       expect(lastSeek, isNotNull);
-      expect(lastSeek, inInclusiveRange(0.2, 0.8));
+      expect(lastSeek, inInclusiveRange(0.05, 0.25));
     });
   });
 }
