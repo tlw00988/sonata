@@ -40,6 +40,8 @@ class _SonataAppState extends State<SonataApp> {
 
   /// 遥控器的组合键要把详情页先退回主页，得从状态机里够到 Navigator。
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> _libraryNavigatorKey =
+      GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -162,8 +164,10 @@ class _SonataAppState extends State<SonataApp> {
             // 提前实例化（audioHandler 还没初始化）而炸掉。播放相关的回调由
             // PlayerScreen 在自己挂上焦点树时注册，而且用到时才去读 Provider。
             final controller = TvInputController(tabIndex: _tabIndex);
-            controller.popToHome = () =>
-                _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+            controller.popToHome = () {
+              _libraryNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+              _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+            };
             return controller;
           },
         ),
@@ -183,71 +187,8 @@ class _SonataAppState extends State<SonataApp> {
                 brightness: Brightness.dark,
               );
 
-          final effectiveLight = AppTheme.lightTheme.copyWith(
-            colorScheme: lightScheme,
-            navigationBarTheme: AppTheme.lightTheme.navigationBarTheme.copyWith(
-              indicatorColor: lightScheme.primary.withValues(alpha: 0.12),
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return TextStyle(
-                    color: lightScheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  );
-                }
-                return TextStyle(
-                  color: lightScheme.onSurfaceVariant,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                );
-              }),
-            ),
-            sliderTheme: AppTheme.lightTheme.sliderTheme.copyWith(
-              activeTrackColor: lightScheme.primary,
-              thumbColor: lightScheme.primary,
-              overlayColor: lightScheme.primary.withValues(alpha: 0.12),
-              valueIndicatorColor: lightScheme.primary,
-            ),
-            elevatedButtonTheme: ElevatedButtonThemeData(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: lightScheme.primary,
-                foregroundColor: lightScheme.onPrimary,
-              ),
-            ),
-          );
-
-          final effectiveDark = AppTheme.darkTheme.copyWith(
-            colorScheme: darkScheme,
-            navigationBarTheme: AppTheme.darkTheme.navigationBarTheme.copyWith(
-              indicatorColor: darkScheme.primary.withValues(alpha: 0.15),
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return TextStyle(
-                    color: darkScheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  );
-                }
-                return TextStyle(
-                  color: darkScheme.onSurfaceVariant,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                );
-              }),
-            ),
-            sliderTheme: AppTheme.darkTheme.sliderTheme.copyWith(
-              activeTrackColor: darkScheme.primary,
-              thumbColor: darkScheme.primary,
-              overlayColor: darkScheme.primary.withValues(alpha: 0.15),
-              valueIndicatorColor: darkScheme.primary,
-            ),
-            elevatedButtonTheme: ElevatedButtonThemeData(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: darkScheme.primary,
-                foregroundColor: darkScheme.onPrimary,
-              ),
-            ),
-          );
+          final effectiveLight = AppTheme.fromColorScheme(lightScheme);
+          final effectiveDark = AppTheme.fromColorScheme(darkScheme);
 
           return MaterialApp(
             title: 'Sonata',
@@ -288,15 +229,11 @@ class _SonataAppState extends State<SonataApp> {
                 brightness: brightness,
               );
 
-              final themed =
-                  (brightness == Brightness.light
-                          ? AppTheme.lightTheme
-                          : AppTheme.darkTheme)
-                      .copyWith(colorScheme: seedScheme);
+              final themed = AppTheme.fromColorScheme(seedScheme);
 
               return Theme(data: themed, child: framedChild);
             },
-            home: const MainNavigation(),
+            home: MainNavigation(libraryNavigatorKey: _libraryNavigatorKey),
           );
         },
       ),
@@ -305,22 +242,50 @@ class _SonataAppState extends State<SonataApp> {
 }
 
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key});
+  const MainNavigation({super.key, this.libraryNavigatorKey});
+
+  final GlobalKey<NavigatorState>? libraryNavigatorKey;
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-  final List<Widget> _screens = const [
-    PlayerScreen(),
-    LibraryScreen(),
-    SettingsScreen(),
+  late final GlobalKey<NavigatorState> _libraryNavKey =
+      widget.libraryNavigatorKey ?? GlobalKey<NavigatorState>();
+  final ValueNotifier<bool> _libraryCanPop = ValueNotifier<bool>(false);
+  late final _NestedNavObserver _libraryNavObserver = _NestedNavObserver(
+    onChanged: (canPop) {
+      if (_libraryCanPop.value != canPop) _libraryCanPop.value = canPop;
+    },
+  );
+  late final List<Widget> _screens = [
+    const PlayerScreen(),
+    Navigator(
+      key: _libraryNavKey,
+      observers: [_libraryNavObserver],
+      onGenerateRoute: (_) =>
+          MaterialPageRoute(builder: (_) => const LibraryScreen()),
+    ),
+    const SettingsScreen(),
   ];
 
   @override
+  void dispose() {
+    _libraryCanPop.dispose();
+    super.dispose();
+  }
+
+  void _onDestinationSelected(ValueNotifier<int> tabIndex, int i) {
+    if (i == 1 && tabIndex.value == 1) {
+      _libraryNavKey.currentState?.popUntil((r) => r.isFirst);
+    } else {
+      tabIndex.value = i;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final loc = AppLocalizations.of(context)!;
     final tabIndex = context.read<ValueNotifier<int>>();
 
@@ -354,127 +319,76 @@ class _MainNavigationState extends State<MainNavigation> {
             ],
           );
 
-          return Scaffold(
-            body: isWide
-                ? Row(
-                    children: [
-                      NavigationRail(
-                        selectedIndex: index,
-                        onDestinationSelected: (i) => tabIndex.value = i,
-                        labelType: NavigationRailLabelType.all,
-                        backgroundColor: colorScheme.surface,
-                        indicatorColor: colorScheme.primary.withValues(
-                          alpha: 0.15,
-                        ),
-                        destinations: [
-                          NavigationRailDestination(
-                            icon: Icon(
-                              Icons.music_note_outlined,
-                              color: colorScheme.onSurfaceVariant,
+          return ValueListenableBuilder<bool>(
+            valueListenable: _libraryCanPop,
+            builder: (context, libraryCanPop, scaffold) {
+              return PopScope(
+                canPop: index != 1 || !libraryCanPop,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop && index == 1) {
+                    _libraryNavKey.currentState?.maybePop();
+                  }
+                },
+                child: scaffold!,
+              );
+            },
+            child: Scaffold(
+              body: isWide
+                  ? Row(
+                      children: [
+                        NavigationRail(
+                          selectedIndex: index,
+                          onDestinationSelected: (i) =>
+                              _onDestinationSelected(tabIndex, i),
+                          labelType: NavigationRailLabelType.all,
+                          destinations: [
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.music_note_outlined),
+                              selectedIcon: const Icon(Icons.music_note),
+                              label: Text(loc.playerTab),
                             ),
-                            selectedIcon: Icon(
-                              Icons.music_note,
-                              color: colorScheme.primary,
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.library_music_outlined),
+                              selectedIcon: const Icon(Icons.library_music),
+                              label: Text(loc.libraryTab),
                             ),
-                            label: Text(loc.playerTab),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(
-                              Icons.library_music_outlined,
-                              color: colorScheme.onSurfaceVariant,
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.settings_outlined),
+                              selectedIcon: const Icon(Icons.settings),
+                              label: Text(loc.settingsTab),
                             ),
-                            selectedIcon: Icon(
-                              Icons.library_music,
-                              color: colorScheme.primary,
-                            ),
-                            label: Text(loc.libraryTab),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(
-                              Icons.settings_outlined,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                            selectedIcon: Icon(
-                              Icons.settings,
-                              color: colorScheme.primary,
-                            ),
-                            label: Text(loc.settingsTab),
-                          ),
-                        ],
-                      ),
-                      const VerticalDivider(width: 1, thickness: 0.5),
-                      Expanded(child: content),
-                    ],
-                  )
-                : content,
-            bottomNavigationBar: isWide
-                ? null
-                : NavigationBar(
-                    selectedIndex: index,
-                    onDestinationSelected: (i) => tabIndex.value = i,
-                    height: 70,
-                    backgroundColor: colorScheme.surface,
-                    indicatorColor: colorScheme.primary.withValues(alpha: 0.15),
-                    labelBehavior:
-                        NavigationDestinationLabelBehavior.onlyShowSelected,
-                    surfaceTintColor: Colors.transparent,
-                    shadowColor: Colors.transparent,
-                    labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return TextStyle(
-                          color: colorScheme.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        );
-                      }
-                      return TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      );
-                    }),
-                    destinations: [
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.music_note_outlined,
-                          size: 24,
-                          color: colorScheme.onSurfaceVariant,
+                          ],
                         ),
-                        selectedIcon: Icon(
-                          Icons.music_note,
-                          size: 24,
-                          color: colorScheme.primary,
+                        const VerticalDivider(width: 1, thickness: 0.5),
+                        Expanded(child: content),
+                      ],
+                    )
+                  : content,
+              bottomNavigationBar: isWide
+                  ? null
+                  : NavigationBar(
+                      selectedIndex: index,
+                      onDestinationSelected: (i) =>
+                          _onDestinationSelected(tabIndex, i),
+                      destinations: [
+                        NavigationDestination(
+                          icon: const Icon(Icons.music_note_outlined),
+                          selectedIcon: const Icon(Icons.music_note),
+                          label: loc.playerTab,
                         ),
-                        label: loc.playerTab,
-                      ),
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.library_music_outlined,
-                          size: 24,
-                          color: colorScheme.onSurfaceVariant,
+                        NavigationDestination(
+                          icon: const Icon(Icons.library_music_outlined),
+                          selectedIcon: const Icon(Icons.library_music),
+                          label: loc.libraryTab,
                         ),
-                        selectedIcon: Icon(
-                          Icons.library_music,
-                          size: 24,
-                          color: colorScheme.primary,
+                        NavigationDestination(
+                          icon: const Icon(Icons.settings_outlined),
+                          selectedIcon: const Icon(Icons.settings),
+                          label: loc.settingsTab,
                         ),
-                        label: loc.libraryTab,
-                      ),
-                      NavigationDestination(
-                        icon: Icon(
-                          Icons.settings_outlined,
-                          size: 24,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        selectedIcon: Icon(
-                          Icons.settings,
-                          size: 24,
-                          color: colorScheme.primary,
-                        ),
-                        label: loc.settingsTab,
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+            ),
           );
         },
       ),
@@ -589,4 +503,31 @@ class _PersistentMiniDock extends StatelessWidget {
       },
     );
   }
+}
+
+class _NestedNavObserver extends NavigatorObserver {
+  _NestedNavObserver({required this.onChanged});
+
+  final ValueChanged<bool> onChanged;
+
+  void _sync(NavigatorState? nav) {
+    final canPop = nav?.canPop() ?? false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onChanged(canPop));
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _sync(navigator);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _sync(navigator);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _sync(navigator);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      _sync(navigator);
 }
