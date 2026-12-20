@@ -30,7 +30,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
   Future<void> Function(int)? _onSkipToQueueItem;
   void Function(bool)? _onSetShuffle;
   void Function(bool)? _onSetRepeat;
-  final Future<Uri?> Function(String url)? _artDownloader;
+  final Future<Uri?> Function(String url)? artDownloader;
 
   final List<StreamSubscription> _subscriptions = [];
   final Dio _artDio = Dio(
@@ -48,8 +48,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
   bool _lastRepeat = false;
   bool _lastShuffle = false;
 
-  MusicAudioHandler({Future<Uri?> Function(String url)? artDownloader})
-    : _artDownloader = artDownloader;
+  MusicAudioHandler({this.artDownloader});
 
   void bind(
     mk.Player player,
@@ -246,8 +245,8 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     syncState();
 
     if (coverRef.isNotEmpty && !isLocalArt) {
-      final downloaded = await (_artDownloader != null
-          ? _artDownloader(coverRef)
+      final downloaded = await (artDownloader != null
+          ? artDownloader!(coverRef)
           : _downloadArt(coverRef));
       if (reqId != _trackRequestId) return;
       if (downloaded != null) {
