@@ -44,12 +44,12 @@ void main() {
       final secondArt = Completer<Uri?>();
       var calls = 0;
 
-      final handler = MusicAudioHandler(
-        artDownloader: (url) {
-          calls++;
-          return calls == 1 ? firstArt.future : secondArt.future;
-        },
-      );
+      Future<Uri?> downloadArt(String url) {
+        calls++;
+        return calls == 1 ? firstArt.future : secondArt.future;
+      }
+
+      final handler = MusicAudioHandler(artDownloader: downloadArt);
       final state = PlayerState();
       handler.bindCallbacksOnly(state);
 
