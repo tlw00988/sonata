@@ -20,7 +20,6 @@ const String _desktopEntry = 'io.github.tlw00988.sonata';
 String mprisTrackObjectPath(String trackId) {
   final digest = sha256.convert(utf8.encode(trackId)).toString();
   return '/io/github/tlw00988/sonata/track/${digest.substring(0, 24)}';
-
 }
 
 /// Maps Sonata's single-track repeat flag to an MPRIS LoopStatus string.
@@ -369,33 +368,15 @@ class _MprisObject extends DBusObject {
           DBusIntrospectMethod('PlayPause'),
           DBusIntrospectMethod('Stop'),
           DBusIntrospectMethod('Play'),
-          DBusIntrospectMethod(
-            'Seek',
-            args: [
-              _inArg('Offset', 'x'),
-            ],
-          ),
+          DBusIntrospectMethod('Seek', args: [_inArg('Offset', 'x')]),
           DBusIntrospectMethod(
             'SetPosition',
-            args: [
-              _inArg('TrackId', 'o'),
-              _inArg('Position', 'x'),
-            ],
+            args: [_inArg('TrackId', 'o'), _inArg('Position', 'x')],
           ),
-          DBusIntrospectMethod(
-            'OpenUri',
-            args: [
-              _inArg('Uri', 's'),
-            ],
-          ),
+          DBusIntrospectMethod('OpenUri', args: [_inArg('Uri', 's')]),
         ],
         signals: [
-          DBusIntrospectSignal(
-            'Seeked',
-            args: [
-              _outArg('Position', 'x'),
-            ],
-          ),
+          DBusIntrospectSignal('Seeked', args: [_outArg('Position', 'x')]),
         ],
         properties: [
           _roProp('PlaybackStatus', 's'),
