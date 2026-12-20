@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,7 +28,7 @@ const List<int> _widths = <int>[
   1920,
 ];
 
-Widget _buildDock() {
+Widget _buildDock({ValueChanged<double>? onSeek}) {
   return FusedControlDock(
     playerState: PlayerState()
       ..setPosition(const Duration(seconds: 30))
@@ -36,14 +37,16 @@ Widget _buildDock() {
     onPrevious: () {},
     onNext: () {},
     onVolumeChanged: (_) {},
-    onSeek: (_) {},
+    onSeek: onSeek ?? (_) {},
     onFavoriteToggle: () {},
     onPlaylistToggle: () {},
     onToggleTranslations: () {},
   );
 }
 
-Future<void> _pumpAt(WidgetTester tester, int width) async {
+typedef _SeekCb = ValueChanged<double>;
+
+Future<void> _pumpAt(WidgetTester tester, int width, {_SeekCb? onSeek}) async {
   addTearDown(tester.view.reset);
   tester.view.physicalSize = Size(width.toDouble(), 720);
   tester.view.devicePixelRatio = 1.0;
@@ -51,7 +54,9 @@ Future<void> _pumpAt(WidgetTester tester, int width) async {
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: Column(children: [_buildDock()])),
+      home: Scaffold(
+        body: Column(children: [_buildDock(onSeek: onSeek)]),
+      ),
     ),
   );
 }
@@ -125,6 +130,70 @@ void main() {
     await _pumpAt(tester, 499);
     expect(find.byType(Slider), findsNothing, reason: '紧凑布局用弹出开关');
 
+    expect(tester.takeException(), isNull);
+    tester.view.reset();
+  });
+
+  testWidgets('水平拖拽预览进度并在松手后提交 onSeek', (tester) async {
+    final seeks = <double>[];
+    await _pumpAt(tester, 960, onSeek: seeks.add);
+
+    final finder = find.byType(FusedControlDock);
+    final dockBox = tester.renderObject<RenderBox>(finder);
+    final w = dockBox.size.width;
+    final start = dockBox.localToGlobal(Offset(w * 0.35, 32));
+    final end = dockBox.localToGlobal(Offset(w * 0.65, 32));
+
+    final gesture = await tester.startGesture(start);
+    await gesture.moveTo(end);
+    await tester.pump();
+
+    expect(seeks, isEmpty, reason: '拖动过程中不应频繁触发 onSeek');
+
+    await gesture.up();
+    await tester.pump();
+
+    expect(seeks, hasLength(1), reason: '松手后应提交一次 onSeek');
+    expect(seeks.single, inInclusiveRange(0.55, 0.75));
+    tester.view.reset();
+  });
+
+  testWidgets('点击按钮安全区缓冲带不会误触发 onSeek', (tester) async {
+    final seeks = <double>[];
+    await _pumpAt(tester, 960, onSeek: seeks.add);
+
+    final queueFinder = find.descendant(
+      of: find.byType(FusedControlDock),
+      matching: find.byIcon(Icons.queue_music_rounded),
+    );
+    final queueBox = tester.renderObject<RenderBox>(queueFinder);
+    final qw = queueBox.size.width;
+    final qh = queueBox.size.height;
+    final nearQueue = queueBox.localToGlobal(Offset(qw + 6, qh / 2));
+
+    await tester.tapAt(nearQueue);
+    await tester.pump();
+
+    expect(seeks, isEmpty, reason: '按钮旁安全区内的误触点击不应跳转进度');
+    tester.view.reset();
+  });
+
+  testWidgets('鼠标悬停在空白区可正常触发悬停预览且无异常', (tester) async {
+    await _pumpAt(tester, 960);
+
+    final finder = find.byType(FusedControlDock);
+    final dockBox = tester.renderObject<RenderBox>(finder);
+    final w = dockBox.size.width;
+    final hoverPos = dockBox.localToGlobal(Offset(w * 0.35, 32));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: hoverPos);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await mouse.moveTo(const Offset(0, 0));
+    await tester.pump();
     expect(tester.takeException(), isNull);
     tester.view.reset();
   });

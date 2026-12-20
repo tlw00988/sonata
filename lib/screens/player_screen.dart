@@ -269,29 +269,39 @@ class _PlayerScreenState extends State<PlayerScreen>
               return Stack(
                 children: [
                   Positioned(
-                    top: -128,
-                    left: -128,
+                    top: -160,
+                    left: -160,
                     child: Container(
-                      width: 600,
-                      height: 600,
+                      width: 680,
+                      height: 680,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: themeColor.withValues(
-                          alpha: 0.4 * _glowAnimation.value,
+                        gradient: RadialGradient(
+                          colors: [
+                            themeColor.withValues(
+                              alpha: 0.42 * _glowAnimation.value,
+                            ),
+                            themeColor.withValues(alpha: 0.0),
+                          ],
                         ),
                       ),
                     ),
                   ),
                   Positioned(
-                    bottom: -128,
-                    right: -128,
+                    bottom: -160,
+                    right: -160,
                     child: Container(
-                      width: 600,
-                      height: 600,
+                      width: 680,
+                      height: 680,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: themeColor.withValues(
-                          alpha: 0.3 * _glowAnimation.value,
+                        gradient: RadialGradient(
+                          colors: [
+                            themeColor.withValues(
+                              alpha: 0.34 * _glowAnimation.value,
+                            ),
+                            themeColor.withValues(alpha: 0.0),
+                          ],
                         ),
                       ),
                     ),
@@ -350,14 +360,18 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
           ),
           const SizedBox(width: 10),
-          // Track info text (always on dark stage background)
+          // Track info text (always on dark stage background). On wide
+          // layouts title/artist already appear under the cover and in the
+          // dock pill, so show the album name here to avoid triple repetition.
           Expanded(
             child: Text(
-              track != null
+              track == null
+                  ? AppLocalizations.of(context)!.noTrackPlaying
+                  : isSmall
                   ? '${track.artist} - ${track.title}'
-                  : AppLocalizations.of(context)!.noTrackPlaying,
+                  : track.album,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.78),
+                color: Colors.white.withValues(alpha: 0.72),
                 fontSize: isSmall ? 11 : 12,
                 fontWeight: FontWeight.w400,
               ),
@@ -866,7 +880,7 @@ class _HeaderIconButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(8),
           child: Icon(
             icon,
             size: 16,
