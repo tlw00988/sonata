@@ -124,8 +124,93 @@ class _LyricLine {
   _LyricLine({required this.text, required this.isTimestamp});
 }
 
-/// Centered synced lyrics with 50% viewport center scrolling and fade mask.
-/// Active lyric scrolls to exactly the vertical center of the viewport.
+/// Parsed lyric line with optional translation (matched by identical/adjacent
+/// timestamp in bilingual LRC files).
+class ParsedLyricLine {
+  final String text;
+  final String? translation;
+  final int timeMs;
+
+  const ParsedLyricLine({
+    required this.text,
+    this.translation,
+    required this.timeMs,
+  });
+
+  bool get isSynced => timeMs >= 0;
+}
+
+/// Parses LRC or plain-text lyrics cleanly:
+/// - Supports single and multi-timestamp lines (`[00:10.00][01:20.00]Chorus`)
+/// - Drops LRC metadata headers (`[ti:...]`, `[ar:...]`, `[al:...]`, etc.)
+/// - Groups same-timestamp lines into a primary line + optional translation
+/// - Preserves plain unsynced lines with `timeMs = -1` in original order
+List<ParsedLyricLine> parseSyncedLyricsLines(String lyrics) {
+  final timestampRegex = RegExp(r'\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]');
+  final metadataRegex = RegExp(r'^\[[a-zA-Z]+:[^\]]*\]$');
+  final rawEntries = <({String text, int timeMs})>[];
+  var hasSynced = false;
+
+  for (final rawLine in lyrics.split('\n')) {
+    final line = rawLine.trim();
+    if (line.isEmpty) continue;
+
+    final matches = timestampRegex.allMatches(line).toList();
+    if (matches.isNotEmpty) {
+      hasSynced = true;
+      final text = line.replaceAll(timestampRegex, '').trim();
+      if (text.isEmpty) continue;
+      for (final match in matches) {
+        final minutes = int.parse(match.group(1)!);
+        final seconds = int.parse(match.group(2)!);
+        final frac = match.group(3);
+        final millis = switch (frac?.length) {
+          1 => int.parse(frac!) * 100,
+          2 => int.parse(frac!) * 10,
+          3 => int.parse(frac!),
+          _ => 0,
+        };
+        final timeMs = (minutes * 60 + seconds) * 1000 + millis;
+        rawEntries.add((text: text, timeMs: timeMs));
+      }
+    } else if (!metadataRegex.hasMatch(line)) {
+      rawEntries.add((text: line, timeMs: -1));
+    }
+  }
+
+  if (!hasSynced) {
+    return rawEntries
+        .map((e) => ParsedLyricLine(text: e.text, timeMs: -1))
+        .toList();
+  }
+
+  final synced = rawEntries.where((e) => e.timeMs >= 0).toList()
+    ..sort((a, b) => a.timeMs.compareTo(b.timeMs));
+
+  // Merge same-timestamp lines into (text, translation) pairs.
+  final merged = <ParsedLyricLine>[];
+  for (final entry in synced) {
+    if (merged.isNotEmpty &&
+        merged.last.translation == null &&
+        (entry.timeMs - merged.last.timeMs).abs() <= 50 &&
+        entry.text != merged.last.text) {
+      final prev = merged.removeLast();
+      merged.add(
+        ParsedLyricLine(
+          text: prev.text,
+          translation: entry.text,
+          timeMs: prev.timeMs,
+        ),
+      );
+    } else {
+      merged.add(ParsedLyricLine(text: entry.text, timeMs: entry.timeMs));
+    }
+  }
+  return merged;
+}
+
+/// Centered synced lyrics with viewport-center scrolling and fade mask.
+/// Active lyric scrolls to the vertical center of the viewport.
 class CenteredSyncedLyrics extends StatefulWidget {
   final String? lyrics;
   final Duration currentPosition;
@@ -146,13 +231,15 @@ class CenteredSyncedLyrics extends StatefulWidget {
 
 class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
   final ScrollController _scrollController = ScrollController();
-  late List<_SyncedLyricLine> _lines;
+  late List<ParsedLyricLine> _lines;
   int _activeIndex = -1;
+
+  bool get _hasSyncedLines => _lines.any((line) => line.isSynced);
 
   @override
   void initState() {
     super.initState();
-    _lines = _parseSyncedLyrics(widget.lyrics ?? '');
+    _lines = parseSyncedLyricsLines(widget.lyrics ?? '');
     _updateActiveIndex();
   }
 
@@ -160,10 +247,13 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
   void didUpdateWidget(covariant CenteredSyncedLyrics oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.lyrics != widget.lyrics) {
-      _lines = _parseSyncedLyrics(widget.lyrics ?? '');
+      _lines = parseSyncedLyricsLines(widget.lyrics ?? '');
       _activeIndex = -1;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
       _updateActiveIndex();
-    } else {
+    } else if (oldWidget.currentPosition != widget.currentPosition) {
       _updateActiveIndex();
     }
   }
@@ -175,6 +265,13 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
   }
 
   void _updateActiveIndex() {
+    if (!_hasSyncedLines) {
+      if (_activeIndex != -1) {
+        setState(() => _activeIndex = -1);
+      }
+      return;
+    }
+
     final posMs = widget.currentPosition.inMilliseconds;
     int newIndex = -1;
 
@@ -186,82 +283,33 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
       }
     }
 
-    if (newIndex != _activeIndex && newIndex >= 0) {
+    if (newIndex != _activeIndex) {
       setState(() => _activeIndex = newIndex);
-      _scrollToActive(newIndex);
+      if (newIndex >= 0) {
+        _scrollToActive(newIndex);
+      }
     }
   }
 
   void _scrollToActive(int index) {
     if (!_scrollController.hasClients) return;
 
-    // Calculate target offset: position the active line at 50% of viewport
     final viewportHeight = _scrollController.position.viewportDimension;
-    final targetOffset = (index * 52.0) - (viewportHeight * 0.45);
+    final topPadding = viewportHeight * 0.42;
+    final hasTranslation =
+        widget.showTranslations && _lines.any((l) => l.translation != null);
+    final estimatedItemHeight = hasTranslation ? 68.0 : 46.0;
+    final targetOffset =
+        topPadding +
+        (index * estimatedItemHeight) -
+        (viewportHeight * 0.5) +
+        (estimatedItemHeight * 0.5);
 
     _scrollController.animateTo(
       targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent),
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
     );
-  }
-
-  List<_SyncedLyricLine> _parseSyncedLyrics(String lyrics) {
-    final lines = <_SyncedLyricLine>[];
-    final regex = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\]');
-
-    for (final rawLine in lyrics.split('\n')) {
-      final line = rawLine.trim();
-      if (line.isEmpty) continue;
-
-      final matches = regex.allMatches(line);
-      if (matches.isNotEmpty) {
-        var lastEnd = 0;
-        String textContent = '';
-
-        for (final match in matches) {
-          if (match.start > lastEnd) {
-            textContent += line.substring(lastEnd, match.start);
-          }
-
-          final minutes = int.parse(match.group(1)!);
-          final seconds = int.parse(match.group(2)!);
-          final msStr = match.group(3)!;
-          final milliseconds = msStr.length == 3
-              ? int.parse(msStr)
-              : int.parse(msStr) * 10;
-          final timeMs = (minutes * 60 + seconds) * 1000 + milliseconds;
-
-          if (textContent.trim().isNotEmpty) {
-            lines.add(
-              _SyncedLyricLine(text: textContent.trim(), timeMs: timeMs),
-            );
-          }
-          textContent = '';
-          lastEnd = match.end;
-        }
-
-        if (lastEnd < line.length) {
-          textContent += line.substring(lastEnd);
-        }
-        if (textContent.trim().isNotEmpty) {
-          final lastMatch = matches.last;
-          final minutes = int.parse(lastMatch.group(1)!);
-          final seconds = int.parse(lastMatch.group(2)!);
-          final msStr = lastMatch.group(3)!;
-          final milliseconds = msStr.length == 3
-              ? int.parse(msStr)
-              : int.parse(msStr) * 10;
-          final timeMs = (minutes * 60 + seconds) * 1000 + milliseconds + 500;
-          lines.add(_SyncedLyricLine(text: textContent.trim(), timeMs: timeMs));
-        }
-      } else if (line.isNotEmpty) {
-        lines.add(_SyncedLyricLine(text: line, timeMs: -1));
-      }
-    }
-
-    lines.sort((a, b) => a.timeMs.compareTo(b.timeMs));
-    return lines;
   }
 
   @override
@@ -278,68 +326,98 @@ class _CenteredSyncedLyricsState extends State<CenteredSyncedLyrics> {
       );
     }
 
-    return ShaderMask(
-      shaderCallback: (Rect bounds) {
-        return LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.black,
-            Colors.black,
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.18, 0.82, 1.0],
-        ).createShader(bounds);
-      },
-      blendMode: BlendMode.dstIn,
-      child: ListView.builder(
-        controller: _scrollController,
-        padding: const EdgeInsets.symmetric(vertical: 200),
-        itemCount: _lines.length,
-        itemBuilder: (context, index) {
-          final line = _lines[index];
-          final isActive = index == _activeIndex;
+    final synced = _hasSyncedLines;
 
-          return AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            style: TextStyle(
-              fontSize: isActive ? 20 : 17,
-              fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-              height: 1.6,
-              color: isActive
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: 0.35),
-              shadows: isActive
-                  ? [
-                      Shadow(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        blurRadius: 24,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final verticalPadding = synced
+            ? (constraints.maxHeight * 0.42).clamp(48.0, 220.0)
+            : 24.0;
+
+        return ShaderMask(
+          shaderCallback: (Rect bounds) {
+            return LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const [
+                Colors.transparent,
+                Colors.black,
+                Colors.black,
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.14, 0.86, 1.0],
+            ).createShader(bounds);
+          },
+          blendMode: BlendMode.dstIn,
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: EdgeInsets.symmetric(vertical: verticalPadding),
+            itemCount: _lines.length,
+            itemBuilder: (context, index) {
+              final line = _lines[index];
+              final isActive = synced && index == _activeIndex;
+              final showTrans =
+                  widget.showTranslations && line.translation != null;
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                      style: TextStyle(
+                        fontSize: isActive ? 20 : 17,
+                        fontWeight: isActive
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        height: 1.5,
+                        color: isActive
+                            ? Colors.white
+                            : Colors.white.withValues(
+                                alpha: synced ? 0.35 : 0.82,
+                              ),
+                        shadows: isActive
+                            ? [
+                                Shadow(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  blurRadius: 24,
+                                ),
+                                Shadow(
+                                  color: widget.themeColor.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                  blurRadius: 16,
+                                ),
+                              ]
+                            : null,
                       ),
-                      Shadow(
-                        color: widget.themeColor.withValues(alpha: 0.6),
-                        blurRadius: 16,
+                      child: Text(line.text),
+                    ),
+                    if (showTrans) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        line.translation!,
+                        style: TextStyle(
+                          fontSize: isActive ? 14 : 13,
+                          height: 1.4,
+                          color: Colors.white.withValues(
+                            alpha: isActive ? 0.78 : 0.28,
+                          ),
+                        ),
                       ),
-                    ]
-                  : null,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(line.text),
-            ),
-          );
-        },
-      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
-}
-
-class _SyncedLyricLine {
-  final String text;
-  final int timeMs;
-
-  _SyncedLyricLine({required this.text, required this.timeMs});
 }
 
 class SyncedLyricsView extends StatefulWidget {
@@ -367,13 +445,13 @@ class SyncedLyricsView extends StatefulWidget {
 }
 
 class _SyncedLyricsViewState extends State<SyncedLyricsView> {
-  late final List<_SyncedLine> _syncedLines;
+  late List<ParsedLyricLine> _syncedLines;
   int _activeIndex = -1;
 
   @override
   void initState() {
     super.initState();
-    _syncedLines = _parseSyncedLyrics(widget.lyrics ?? '');
+    _syncedLines = parseSyncedLyricsLines(widget.lyrics ?? '');
     _updateActiveIndex();
   }
 
@@ -381,14 +459,20 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   void didUpdateWidget(covariant SyncedLyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.lyrics != widget.lyrics) {
-      _syncedLines.clear();
-      _syncedLines.addAll(_parseSyncedLyrics(widget.lyrics ?? ''));
+      _syncedLines = parseSyncedLyricsLines(widget.lyrics ?? '');
       _activeIndex = -1;
     }
     _updateActiveIndex();
   }
 
   void _updateActiveIndex() {
+    if (!_syncedLines.any((l) => l.isSynced)) {
+      if (_activeIndex != -1) {
+        setState(() => _activeIndex = -1);
+      }
+      return;
+    }
+
     final positionMs = widget.currentPosition.inMilliseconds;
     int newIndex = -1;
 
@@ -405,63 +489,6 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
         _activeIndex = newIndex;
       });
     }
-  }
-
-  List<_SyncedLine> _parseSyncedLyrics(String lyrics) {
-    final lines = <_SyncedLine>[];
-    final regex = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\]');
-
-    for (final rawLine in lyrics.split('\n')) {
-      final line = rawLine.trim();
-      if (line.isEmpty) continue;
-
-      final matches = regex.allMatches(line);
-      if (matches.isNotEmpty) {
-        var lastEnd = 0;
-        String textContent = '';
-
-        for (final match in matches) {
-          if (match.start > lastEnd) {
-            textContent += line.substring(lastEnd, match.start);
-          }
-
-          final minutes = int.parse(match.group(1)!);
-          final seconds = int.parse(match.group(2)!);
-          final msStr = match.group(3)!;
-          final milliseconds = msStr.length == 3
-              ? int.parse(msStr)
-              : int.parse(msStr) * 10;
-
-          final timeMs = (minutes * 60 + seconds) * 1000 + milliseconds;
-
-          if (textContent.trim().isNotEmpty) {
-            lines.add(_SyncedLine(text: textContent.trim(), timeMs: timeMs));
-          }
-          textContent = '';
-          lastEnd = match.end;
-        }
-
-        if (lastEnd < line.length) {
-          textContent += line.substring(lastEnd);
-        }
-        if (textContent.trim().isNotEmpty) {
-          final lastMatch = matches.last;
-          final minutes = int.parse(lastMatch.group(1)!);
-          final seconds = int.parse(lastMatch.group(2)!);
-          final msStr = lastMatch.group(3)!;
-          final milliseconds = msStr.length == 3
-              ? int.parse(msStr)
-              : int.parse(msStr) * 10;
-          final timeMs = (minutes * 60 + seconds) * 1000 + milliseconds + 500;
-          lines.add(_SyncedLine(text: textContent.trim(), timeMs: timeMs));
-        }
-      } else if (line.isNotEmpty) {
-        lines.add(_SyncedLine(text: line, timeMs: -1));
-      }
-    }
-
-    lines.sort((a, b) => a.timeMs.compareTo(b.timeMs));
-    return lines;
   }
 
   @override
@@ -514,11 +541,4 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
       ),
     );
   }
-}
-
-class _SyncedLine {
-  final String text;
-  final int timeMs;
-
-  _SyncedLine({required this.text, required this.timeMs});
 }

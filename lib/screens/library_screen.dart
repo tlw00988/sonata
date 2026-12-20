@@ -1274,13 +1274,23 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
             expandedHeight: 200,
             pinned: true,
             backgroundColor: colorScheme.surface,
-            leading: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 24,
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.surface.withValues(alpha: 0.72),
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    color: colorScheme.onSurface,
+                    size: 22,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
-              onPressed: () => Navigator.of(context).pop(),
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
@@ -1290,6 +1300,9 @@ class _AlbumDetailScreenState extends State<AlbumDetailScreen> {
                       ? Image.network(
                           _resolveCoverArt(context, widget.album.coverArt),
                           fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: colorScheme.surfaceContainerHighest,
+                          ),
                         )
                       : Container(color: colorScheme.surfaceContainerHighest),
                   Container(
@@ -1481,13 +1494,23 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
             expandedHeight: 250,
             pinned: true,
             backgroundColor: colorScheme.surface,
-            leading: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 24,
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.surface.withValues(alpha: 0.72),
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    color: colorScheme.onSurface,
+                    size: 22,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
-              onPressed: () => Navigator.of(context).pop(),
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
@@ -1497,6 +1520,9 @@ class _ArtistDetailScreenState extends State<ArtistDetailScreen> {
                       ? Image.network(
                           _resolveCoverArt(context, widget.artist.coverArt),
                           fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: colorScheme.surfaceContainerHighest,
+                          ),
                         )
                       : Container(color: colorScheme.surfaceContainerHighest),
                   Container(
@@ -1637,13 +1663,23 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             expandedHeight: 250,
             pinned: true,
             backgroundColor: colorScheme.surface,
-            leading: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 24,
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.surface.withValues(alpha: 0.72),
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    color: colorScheme.onSurface,
+                    size: 22,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
-              onPressed: () => Navigator.of(context).pop(),
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
@@ -1653,6 +1689,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                       ? Image.network(
                           _resolveCoverArt(context, widget.playlist.coverArt),
                           fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: colorScheme.surfaceContainerHighest,
+                          ),
                         )
                       : Container(color: colorScheme.surfaceContainerHighest),
                   Container(
