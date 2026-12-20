@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dynamic_color/dynamic_color.dart';
@@ -256,12 +255,7 @@ class _SonataAppState extends State<SonataApp> {
             theme: effectiveLight,
             darkTheme: effectiveDark,
             themeAnimationDuration: Duration.zero,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: const [Locale('en'), Locale('zh')],
             // The cover-seeded theme has to wrap the Navigator rather than
             // `home` alone: detail routes pushed from the library are
