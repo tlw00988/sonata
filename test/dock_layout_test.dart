@@ -44,11 +44,9 @@ Widget _buildDock({ValueChanged<double>? onSeek}) {
   );
 }
 
-Future<void> _pumpAt(
-  WidgetTester tester,
-  int width, {
-  ValueChanged<double>? onSeek,
-}) async {
+typedef _SeekCb = ValueChanged<double>;
+
+Future<void> _pumpAt(WidgetTester tester, int width, {_SeekCb? onSeek}) async {
   addTearDown(tester.view.reset);
   tester.view.physicalSize = Size(width.toDouble(), 720);
   tester.view.devicePixelRatio = 1.0;
