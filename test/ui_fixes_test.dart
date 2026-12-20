@@ -117,7 +117,7 @@ void main() {
       var playTaps = 0;
       var nextTaps = 0;
       var queueTaps = 0;
-      Duration? lastSeek;
+      double? lastSeek;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -161,7 +161,7 @@ void main() {
       await tester.pump();
 
       expect(lastSeek, isNotNull);
-      expect(lastSeek!.inSeconds, inInclusiveRange(60, 120));
+      expect(lastSeek, inInclusiveRange(0.2, 0.8));
     });
   });
 }
