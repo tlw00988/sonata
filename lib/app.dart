@@ -9,6 +9,7 @@ import 'player/player.dart';
 import 'screens/screens.dart';
 import 'api/api.dart';
 import 'tv/tv.dart';
+import 'widgets/fused_control_dock.dart';
 import 'widgets/linux_window_frame.dart';
 import 'widgets/tab_focus_scope.dart';
 
@@ -327,89 +328,156 @@ class _MainNavigationState extends State<MainNavigation> {
       child: ValueListenableBuilder<int>(
         valueListenable: tabIndex,
         builder: (context, index, _) {
-          return Scaffold(
-            // 隐藏的 tab 整棵子树退出焦点树，遥控器方向键才不会走到看不见
-            // 的界面上。详见 TabFocusScope。
-            body: Stack(
-              children: [
-                IndexedStack(
-                  index: index,
+          final isWide = MediaQuery.of(context).size.width >= 900;
+          final content = Column(
+            children: [
+              Expanded(
+                child: Stack(
                   children: [
-                    for (int i = 0; i < _screens.length; i++)
-                      TabFocusScope(active: i == index, child: _screens[i]),
+                    // 隐藏的 tab 整棵子树退出焦点树，遥控器方向键才不会
+                    // 走到看不见的界面上。详见 TabFocusScope。
+                    IndexedStack(
+                      index: index,
+                      children: [
+                        for (int i = 0; i < _screens.length; i++)
+                          TabFocusScope(
+                            active: i == index,
+                            child: _screens[i],
+                          ),
+                      ],
+                    ),
+                    // 按住菜单 / 进入控件模式时的模式提示条。不吃焦点也不
+                    // 吃点击，否则它会把遥控器的焦点链截断。
+                    const _TvHintBanner(),
                   ],
                 ),
-                // 按住菜单 / 进入控件模式时的模式提示条。不吃焦点也不吃点击，
-                // 否则它会把遥控器的焦点链截断。
-                const _TvHintBanner(),
-              ],
-            ),
-            bottomNavigationBar: NavigationBar(
-              selectedIndex: index,
-              onDestinationSelected: (i) => tabIndex.value = i,
-              height: 70,
-              backgroundColor: colorScheme.surface,
-              indicatorColor: colorScheme.primary.withValues(alpha: 0.15),
-              labelBehavior:
-                  NavigationDestinationLabelBehavior.onlyShowSelected,
-              surfaceTintColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.selected)) {
-                  return TextStyle(
-                    color: colorScheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  );
-                }
-                return TextStyle(
-                  color: colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                );
-              }),
-              destinations: [
-                NavigationDestination(
-                  icon: Icon(
-                    Icons.music_note_outlined,
-                    size: 24,
-                    color: colorScheme.onSurfaceVariant,
+              ),
+              if (index != 0)
+                _PersistentMiniDock(onOpenPlayer: () => tabIndex.value = 0),
+            ],
+          );
+
+          return Scaffold(
+            body: isWide
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        selectedIndex: index,
+                        onDestinationSelected: (i) => tabIndex.value = i,
+                        labelType: NavigationRailLabelType.all,
+                        backgroundColor: colorScheme.surface,
+                        indicatorColor: colorScheme.primary.withValues(
+                          alpha: 0.15,
+                        ),
+                        destinations: [
+                          NavigationRailDestination(
+                            icon: Icon(
+                              Icons.music_note_outlined,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            selectedIcon: Icon(
+                              Icons.music_note,
+                              color: colorScheme.primary,
+                            ),
+                            label: Text(loc.playerTab),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(
+                              Icons.library_music_outlined,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            selectedIcon: Icon(
+                              Icons.library_music,
+                              color: colorScheme.primary,
+                            ),
+                            label: Text(loc.libraryTab),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(
+                              Icons.settings_outlined,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            selectedIcon: Icon(
+                              Icons.settings,
+                              color: colorScheme.primary,
+                            ),
+                            label: Text(loc.settingsTab),
+                          ),
+                        ],
+                      ),
+                      const VerticalDivider(width: 1, thickness: 0.5),
+                      Expanded(child: content),
+                    ],
+                  )
+                : content,
+            bottomNavigationBar: isWide
+                ? null
+                : NavigationBar(
+                    selectedIndex: index,
+                    onDestinationSelected: (i) => tabIndex.value = i,
+                    height: 70,
+                    backgroundColor: colorScheme.surface,
+                    indicatorColor: colorScheme.primary.withValues(alpha: 0.15),
+                    labelBehavior:
+                        NavigationDestinationLabelBehavior.onlyShowSelected,
+                    surfaceTintColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return TextStyle(
+                          color: colorScheme.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        );
+                      }
+                      return TextStyle(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      );
+                    }),
+                    destinations: [
+                      NavigationDestination(
+                        icon: Icon(
+                          Icons.music_note_outlined,
+                          size: 24,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        selectedIcon: Icon(
+                          Icons.music_note,
+                          size: 24,
+                          color: colorScheme.primary,
+                        ),
+                        label: loc.playerTab,
+                      ),
+                      NavigationDestination(
+                        icon: Icon(
+                          Icons.library_music_outlined,
+                          size: 24,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        selectedIcon: Icon(
+                          Icons.library_music,
+                          size: 24,
+                          color: colorScheme.primary,
+                        ),
+                        label: loc.libraryTab,
+                      ),
+                      NavigationDestination(
+                        icon: Icon(
+                          Icons.settings_outlined,
+                          size: 24,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        selectedIcon: Icon(
+                          Icons.settings,
+                          size: 24,
+                          color: colorScheme.primary,
+                        ),
+                        label: loc.settingsTab,
+                      ),
+                    ],
                   ),
-                  selectedIcon: Icon(
-                    Icons.music_note,
-                    size: 24,
-                    color: colorScheme.primary,
-                  ),
-                  label: loc.playerTab,
-                ),
-                NavigationDestination(
-                  icon: Icon(
-                    Icons.library_music_outlined,
-                    size: 24,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  selectedIcon: Icon(
-                    Icons.library_music,
-                    size: 24,
-                    color: colorScheme.primary,
-                  ),
-                  label: loc.libraryTab,
-                ),
-                NavigationDestination(
-                  icon: Icon(
-                    Icons.settings_outlined,
-                    size: 24,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  selectedIcon: Icon(
-                    Icons.settings,
-                    size: 24,
-                    color: colorScheme.primary,
-                  ),
-                  label: loc.settingsTab,
-                ),
-              ],
-            ),
           );
         },
       ),
@@ -473,6 +541,55 @@ class _TvHintBanner extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 曲库/设置页复用同一个 FusedControlDock 作为常驻迷你播放栏。
+class _PersistentMiniDock extends StatelessWidget {
+  const _PersistentMiniDock({required this.onOpenPlayer});
+
+  final VoidCallback onOpenPlayer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<PlayerState>(
+      builder: (context, playerState, _) {
+        final track = playerState.currentTrack;
+        final colorScheme = Theme.of(context).colorScheme;
+        final themeColor = playerState.themeColor ?? colorScheme.primary;
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: FusedControlDock(
+            playerState: playerState,
+            themeColor: themeColor,
+            track: track,
+            onPlayPause: () {
+              final controller = context.read<PlayerController>();
+              if (playerState.isPlaying) {
+                controller.pause();
+              } else {
+                controller.play();
+              }
+            },
+            onPrevious: () => context.read<PlayerController>().playPrevious(),
+            onNext: () => context.read<PlayerController>().playNext(),
+            onVolumeChanged: (v) =>
+                context.read<PlayerController>().setVolume(v),
+            onSeek: (progress) {
+              final pos = Duration(
+                milliseconds: (playerState.duration.inMilliseconds * progress)
+                    .round(),
+              );
+              context.read<PlayerController>().seek(pos);
+            },
+            onFavoriteToggle: track != null
+                ? () => context.read<PlayerController>().toggleFavorite(track)
+                : null,
+            onPlaylistToggle: onOpenPlayer,
+          ),
+        );
+      },
     );
   }
 }

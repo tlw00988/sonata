@@ -278,25 +278,38 @@ class _FusedControlDockState extends State<FusedControlDock> {
                       padding: EdgeInsets.symmetric(
                         horizontal: isSmall ? 12 : 16,
                       ),
-                      child: Row(
-                        children: [
-                          if (showPill) ...[
-                            _buildPillBadge(accent, loc),
-                            const Spacer(),
-                          ],
-                          _buildCenterControls(accent, isSmall: isSmall),
-                          const Spacer(),
-                          // 右侧（时间/音量/收藏/队列）不参与弹性分配：让它按
-                          // 自身完整宽度布局并贴住右边缘，只由两个 Spacer 吸收
-                          // 剩余空间。之前它和两个 Spacer 三等分，窄一点就会被
-                          // 挤到放不下而溢出。
-                          _buildRightSection(
-                            accent,
-                            showInlineVolume: showInlineVolume,
-                            previewProgress: _dragProgress,
-                          ),
-                        ],
-                      ),
+                      child: showPill
+                          ? Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: _buildPillBadge(accent, loc),
+                                ),
+                                _buildCenterControls(accent, isSmall: false),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: _buildRightSection(
+                                    accent,
+                                    showInlineVolume: showInlineVolume,
+                                    previewProgress: _dragProgress,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                _buildCenterControls(accent, isSmall: isSmall),
+                                const Spacer(),
+                                // 右侧（时间/音量/收藏/队列）不参与弹性分配：
+                                // 让它按自身完整宽度布局并贴住右边缘。
+                                _buildRightSection(
+                                  accent,
+                                  showInlineVolume: showInlineVolume,
+                                  previewProgress: _dragProgress,
+                                ),
+                              ],
+                            ),
                     ),
                   ),
                 ],
@@ -367,6 +380,10 @@ class _FusedControlDockState extends State<FusedControlDock> {
         widget.track != null && widget.track!.coverArt.isNotEmpty
         ? coverImageProvider(context, widget.track!.coverArt)
         : null;
+    final pillIsDark =
+        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark;
+    final pillFg = pillIsDark ? Colors.white : const Color(0xFF111827);
+    final pillSubFg = pillFg.withValues(alpha: 0.78);
 
     return IgnorePointer(
       child: Container(
@@ -429,8 +446,8 @@ class _FusedControlDockState extends State<FusedControlDock> {
                 children: [
                   Text(
                     widget.track?.title ?? loc.noTrack,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: pillFg,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -439,10 +456,7 @@ class _FusedControlDockState extends State<FusedControlDock> {
                   ),
                   Text(
                     widget.track?.artist ?? '',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 9,
-                    ),
+                    style: TextStyle(color: pillSubFg, fontSize: 9),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -698,47 +712,62 @@ class _FusedControlDockState extends State<FusedControlDock> {
               targetAnchor: Alignment.topCenter,
               followerAnchor: Alignment.bottomCenter,
               offset: const Offset(0, -10),
-              child: Material(
-                color: Colors.transparent,
-                child: Container(
-                  width: 44,
-                  height: 144,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF120F0D).withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      width: 0.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 16,
-                      ),
-                    ],
-                  ),
-                  child: RotatedBox(
-                    quarterTurns: -1,
-                    child: SliderTheme(
-                      data: SliderThemeData(
-                        trackHeight: 3,
-                        thumbShape: const RoundSliderThumbShape(
-                          enabledThumbRadius: 6,
+              child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      _volumeOverlay.hide,
+                },
+                child: Focus(
+                  autofocus: true,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: 44,
+                      height: 144,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(
+                          0xFF120F0D,
+                        ).withValues(alpha: 0.96),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          width: 0.5,
                         ),
-                        overlayColor: Colors.white.withValues(alpha: 0.12),
-                        activeTrackColor: Colors.white,
-                        inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
-                        thumbColor: Colors.white,
-                        overlayShape: const RoundSliderOverlayShape(
-                          overlayRadius: 14,
-                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            blurRadius: 16,
+                          ),
+                        ],
                       ),
-                      child: Slider(
-                        value: widget.playerState.volume,
-                        onChanged: widget.onVolumeChanged,
-                        min: 0,
-                        max: 1,
+                      child: RotatedBox(
+                        quarterTurns: -1,
+                        child: SliderTheme(
+                          data: SliderThemeData(
+                            trackHeight: 3,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6,
+                            ),
+                            overlayColor: Colors.white.withValues(
+                              alpha: 0.12,
+                            ),
+                            activeTrackColor: Colors.white,
+                            inactiveTrackColor: Colors.white.withValues(
+                              alpha: 0.2,
+                            ),
+                            thumbColor: Colors.white,
+                            overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 14,
+                            ),
+                          ),
+                          child: Slider(
+                            value: widget.playerState.volume,
+                            onChanged: widget.onVolumeChanged,
+                            min: 0,
+                            max: 1,
+                          ),
+                        ),
                       ),
                     ),
                   ),

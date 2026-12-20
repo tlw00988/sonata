@@ -138,11 +138,11 @@ void main() {
     final seeks = <double>[];
     await _pumpAt(tester, 960, onSeek: seeks.add);
 
-    final dockBox = tester.renderObject<RenderBox>(
-      find.byType(FusedControlDock),
-    );
-    final start = dockBox.localToGlobal(Offset(dockBox.size.width * 0.35, 32));
-    final end = dockBox.localToGlobal(Offset(dockBox.size.width * 0.65, 32));
+    final finder = find.byType(FusedControlDock);
+    final dockBox = tester.renderObject<RenderBox>(finder);
+    final w = dockBox.size.width;
+    final start = dockBox.localToGlobal(Offset(w * 0.35, 32));
+    final end = dockBox.localToGlobal(Offset(w * 0.65, 32));
 
     final gesture = await tester.startGesture(start);
     await gesture.moveTo(end);
@@ -162,15 +162,14 @@ void main() {
     final seeks = <double>[];
     await _pumpAt(tester, 960, onSeek: seeks.add);
 
-    final queueBox = tester.renderObject<RenderBox>(
-      find.descendant(
-        of: find.byType(FusedControlDock),
-        matching: find.byIcon(Icons.queue_music_rounded),
-      ),
+    final queueFinder = find.descendant(
+      of: find.byType(FusedControlDock),
+      matching: find.byIcon(Icons.queue_music_rounded),
     );
-    final nearQueue = queueBox.localToGlobal(
-      Offset(queueBox.size.width + 6, queueBox.size.height / 2),
-    );
+    final queueBox = tester.renderObject<RenderBox>(queueFinder);
+    final qw = queueBox.size.width;
+    final qh = queueBox.size.height;
+    final nearQueue = queueBox.localToGlobal(Offset(qw + 6, qh / 2));
 
     await tester.tapAt(nearQueue);
     await tester.pump();
@@ -182,9 +181,8 @@ void main() {
   testWidgets('鼠标悬停在空白区可正常触发悬停预览且无异常', (tester) async {
     await _pumpAt(tester, 960);
 
-    final dockBox = tester.renderObject<RenderBox>(
-      find.byType(FusedControlDock),
-    );
+    final finder = find.byType(FusedControlDock);
+    final dockBox = tester.renderObject<RenderBox>(finder);
     final hoverPos = dockBox.localToGlobal(
       Offset(dockBox.size.width * 0.35, 32),
     );
