@@ -222,10 +222,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     Color themeColor,
     Track? track,
   ) {
-    final coverProvider =
-        track != null && track.coverArt.isNotEmpty
-            ? coverImageProvider(context, track.coverArt)
-            : null;
+    final coverProvider = track != null && track.coverArt.isNotEmpty
+        ? coverImageProvider(context, track.coverArt)
+        : null;
 
     return Positioned.fill(
       child: Stack(
