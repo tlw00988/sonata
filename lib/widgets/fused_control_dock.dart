@@ -54,9 +54,35 @@ class _FusedControlDockState extends State<FusedControlDock> {
   final GlobalKey _rightSectionKey = GlobalKey();
   final LayerLink _volumeLink = LayerLink();
   final OverlayPortalController _volumeOverlay = OverlayPortalController();
+  final FocusNode _volumeButtonFocusNode = FocusNode(debugLabel: 'volume-btn');
+  bool _volumeOpen = false;
 
   /// 时间显示当前是否持有焦点，用来画进度条的焦点描边。
   bool _seekFocused = false;
+
+  @override
+  void dispose() {
+    _volumeButtonFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _hideVolumeOverlay() {
+    if (!_volumeOverlay.isShowing && !_volumeOpen) return;
+    if (_volumeOverlay.isShowing) _volumeOverlay.hide();
+    if (_volumeOpen) setState(() => _volumeOpen = false);
+    if (_volumeButtonFocusNode.canRequestFocus) {
+      _volumeButtonFocusNode.requestFocus();
+    }
+  }
+
+  void _toggleVolumeOverlay() {
+    if (_volumeOverlay.isShowing) {
+      _hideVolumeOverlay();
+    } else {
+      _volumeOverlay.show();
+      setState(() => _volumeOpen = true);
+    }
+  }
 
   /// 水平拖拽预览进度（松手时才真正提交 onSeek，避免拖动中音频反复卡顿）。
   double? _dragProgress;
@@ -137,11 +163,9 @@ class _FusedControlDockState extends State<FusedControlDock> {
     final showPill = !isSmall && screenWidth >= _pillMinWidth;
     final showInlineVolume = !isSmall && screenWidth >= _inlineVolumeMinWidth;
 
-    if (showInlineVolume && _volumeOverlay.isShowing) {
+    if (showInlineVolume && (_volumeOverlay.isShowing || _volumeOpen)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _volumeOverlay.isShowing) {
-          _volumeOverlay.hide();
-        }
+        if (mounted) _hideVolumeOverlay();
       });
     }
 
@@ -695,73 +719,81 @@ class _FusedControlDockState extends State<FusedControlDock> {
   }
 
   Widget _buildVolumeToggle(IconData volumeIcon) {
-    return OverlayPortal(
-      controller: _volumeOverlay,
-      overlayChildBuilder: (overlayContext) {
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _volumeOverlay.hide,
+    return PopScope(
+      canPop: !_volumeOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _volumeOpen) _hideVolumeOverlay();
+      },
+      child: OverlayPortal(
+        controller: _volumeOverlay,
+        overlayChildBuilder: (overlayContext) {
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _hideVolumeOverlay,
+                ),
               ),
-            ),
-            CompositedTransformFollower(
-              link: _volumeLink,
-              showWhenUnlinked: false,
-              targetAnchor: Alignment.topCenter,
-              followerAnchor: Alignment.bottomCenter,
-              offset: const Offset(0, -10),
-              child: CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(LogicalKeyboardKey.escape):
-                      _volumeOverlay.hide,
-                },
-                child: Focus(
-                  autofocus: true,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Container(
-                      width: 44,
-                      height: 144,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _dockSurface.withValues(alpha: 0.96),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.16),
-                          width: 0.5,
+              CompositedTransformFollower(
+                link: _volumeLink,
+                showWhenUnlinked: false,
+                targetAnchor: Alignment.topCenter,
+                followerAnchor: Alignment.bottomCenter,
+                offset: const Offset(0, -10),
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        _hideVolumeOverlay,
+                  },
+                  child: Focus(
+                    autofocus: true,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        width: 44,
+                        height: 144,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: _dockSurface.withValues(alpha: 0.96),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            width: 0.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 16,
+                            ),
+                          ],
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            blurRadius: 16,
-                          ),
-                        ],
-                      ),
-                      child: RotatedBox(
-                        quarterTurns: -1,
-                        child: SliderTheme(
-                          data: SliderThemeData(
-                            trackHeight: 3,
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6,
+                        child: RotatedBox(
+                          quarterTurns: -1,
+                          child: SliderTheme(
+                            data: SliderThemeData(
+                              trackHeight: 3,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 6,
+                              ),
+                              overlayColor: Colors.white.withValues(
+                                alpha: 0.12,
+                              ),
+                              activeTrackColor: Colors.white,
+                              inactiveTrackColor: Colors.white.withValues(
+                                alpha: 0.2,
+                              ),
+                              thumbColor: Colors.white,
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 14,
+                              ),
                             ),
-                            overlayColor: Colors.white.withValues(alpha: 0.12),
-                            activeTrackColor: Colors.white,
-                            inactiveTrackColor: Colors.white.withValues(
-                              alpha: 0.2,
+                            child: Slider(
+                              value: widget.playerState.volume,
+                              onChanged: widget.onVolumeChanged,
+                              min: 0,
+                              max: 1,
                             ),
-                            thumbColor: Colors.white,
-                            overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 14,
-                            ),
-                          ),
-                          child: Slider(
-                            value: widget.playerState.volume,
-                            onChanged: widget.onVolumeChanged,
-                            min: 0,
-                            max: 1,
                           ),
                         ),
                       ),
@@ -769,24 +801,25 @@ class _FusedControlDockState extends State<FusedControlDock> {
                   ),
                 ),
               ),
-            ),
-          ],
-        );
-      },
-      child: CompositedTransformTarget(
-        link: _volumeLink,
-        child: _FocusRing(
-          radius: 6,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: _volumeOverlay.toggle,
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: Center(
-                  child: Icon(volumeIcon, size: 14, color: Colors.white54),
+            ],
+          );
+        },
+        child: CompositedTransformTarget(
+          link: _volumeLink,
+          child: _FocusRing(
+            radius: 6,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                focusNode: _volumeButtonFocusNode,
+                onTap: _toggleVolumeOverlay,
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Center(
+                    child: Icon(volumeIcon, size: 14, color: Colors.white54),
+                  ),
                 ),
               ),
             ),

@@ -62,6 +62,9 @@ class TvInputController extends ChangeNotifier {
 
   /// 由宿主注入的回调；屏幕各自注册自己那一部分。
   void Function()? popToHome;
+  void Function()? togglePlayPause;
+  void Function()? play;
+  void Function()? pause;
   void Function()? playPrevious;
   void Function()? playNext;
   void Function(int deltaMs)? seekBy;
@@ -117,6 +120,9 @@ class TvInputController extends ChangeNotifier {
   bool _route(KeyEvent event) {
     final key = event.logicalKey;
 
+    // 硬件媒体键（电视遥控器 / 蓝牙键盘专用键）：任意页面均直接响应。
+    if (_handleMediaKey(event)) return true;
+
     // 菜单键状态机：DOWN 开始计时，重复事件吞掉，UP 决定短按 / 放行。
     if (menuKeys.contains(key)) {
       if (event is KeyDownEvent) {
@@ -152,6 +158,41 @@ class TvInputController extends ChangeNotifier {
     // Navigator.maybePop 这条路，跟这里的键事件是两回事，吞键事件不顶用。
     // 退回播放模式交给 TvBackScope 的 PopScope——它正好挂在这条路上，而且
     // 是能真正否决这次 pop 的位置。
+    return false;
+  }
+
+  bool _handleMediaKey(KeyEvent event) {
+    final key = event.logicalKey;
+    final isDown = event is KeyDownEvent;
+    final isDownOrRepeat = isDown || event is KeyRepeatEvent;
+    if (key == LogicalKeyboardKey.mediaPlayPause) {
+      if (isDown) togglePlayPause?.call();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaPlay) {
+      if (isDown) play?.call();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaPause) {
+      if (isDown) pause?.call();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaTrackNext) {
+      if (isDown) playNext?.call();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaTrackPrevious) {
+      if (isDown) playPrevious?.call();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaFastForward) {
+      if (isDownOrRepeat) seekBy?.call(seekStepMs);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaRewind) {
+      if (isDownOrRepeat) seekBy?.call(-seekStepMs);
+      return true;
+    }
     return false;
   }
 
@@ -200,6 +241,9 @@ class TvInputController extends ChangeNotifier {
   }
 
   void _onMenuTap() {
+    // 若当前停留在专辑/歌手/歌单详情页，先退回主导航再开队列抽屉，
+    // 否则抽屉会开在详情页下方看不见。
+    popToHome?.call();
     if (tabIndex.value != 0) tabIndex.value = 0;
     toggleQueue?.call();
   }

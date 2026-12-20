@@ -39,6 +39,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 控件模式的落点：按确定键进入控件模式时焦点先落到这里。
   final FocusNode _playFocusNode = FocusNode(debugLabel: 'play');
 
+  final PageController _narrowPageController = PageController();
+  int _narrowPageIndex = 0;
+
   TvInputController? _tv;
 
   @override
@@ -49,9 +52,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     _tv = context.read<TvInputController>()
       ..toggleQueue = _toggleQueue
       ..focusPlayButton = _playFocusNode.requestFocus
+      ..togglePlayPause = _togglePlayPause
+      ..play = _play
+      ..pause = _pause
       ..playPrevious = _playPrevious
       ..playNext = _playNext
       ..seekBy = _seekBy;
+  }
+
+  void _togglePlayPause() {
+    _handlePlayPause(context, context.read<PlayerState>());
+  }
+
+  void _play() {
+    context.read<PlayerController>().play();
+  }
+
+  void _pause() {
+    context.read<PlayerController>().pause();
   }
 
   void _toggleQueue() => _drawerOpen ? _closeDrawer() : _openDrawer();
@@ -122,11 +140,15 @@ class _PlayerScreenState extends State<PlayerScreen>
   void dispose() {
     _tv?.toggleQueue = null;
     _tv?.focusPlayButton = null;
+    _tv?.togglePlayPause = null;
+    _tv?.play = null;
+    _tv?.pause = null;
     _tv?.playPrevious = null;
     _tv?.playNext = null;
     _tv?.seekBy = null;
     _tv?.setQueueOpen(false);
     _tv = null;
+    _narrowPageController.dispose();
     _floatController.dispose();
     _glowController.dispose();
     _drawerController.dispose();
@@ -435,39 +457,91 @@ class _PlayerScreenState extends State<PlayerScreen>
     Color themeColor,
     Track? track,
   ) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isSmall = screenWidth < 500;
-    final artSize = isSmall ? screenWidth * 0.5 : screenWidth * 0.45;
+    final isSmall = MediaQuery.of(context).size.width < 500;
 
-    return SingleChildScrollView(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: isSmall ? 20 : 32),
-        child: Column(
-          children: [
-            SizedBox(height: isSmall ? 16 : 24),
-            _buildAlbumArt(
-              context,
-              playerState,
-              themeColor,
-              track,
-              size: artSize,
-            ),
-            SizedBox(height: isSmall ? 16 : 24),
-            _buildTrackMetadata(context, themeColor, track, compact: isSmall),
-            SizedBox(height: isSmall ? 16 : 24),
-            SizedBox(
-              height: isSmall ? 220 : 300,
-              child: _buildLyricsPanel(
+    return Column(
+      children: [
+        Expanded(
+          child: PageView(
+            controller: _narrowPageController,
+            onPageChanged: (index) {
+              if (_narrowPageIndex == index) return;
+              setState(() => _narrowPageIndex = index);
+            },
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final maxArt = math.min(
+                    constraints.maxWidth - (isSmall ? 48 : 80),
+                    constraints.maxHeight - (isSmall ? 110 : 140),
+                  );
+                  final artSize = maxArt.clamp(140.0, 360.0);
+                  return Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isSmall ? 20 : 32,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildAlbumArt(
+                            context,
+                            playerState,
+                            themeColor,
+                            track,
+                            size: artSize,
+                          ),
+                          SizedBox(height: isSmall ? 16 : 24),
+                          _buildTrackMetadata(
+                            context,
+                            themeColor,
+                            track,
+                            compact: isSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              _buildLyricsPanel(
                 context,
                 playerState,
                 themeColor,
                 compact: isSmall,
               ),
-            ),
-            SizedBox(height: isSmall ? 8 : 16),
-          ],
+            ],
+          ),
         ),
-      ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(2, (index) {
+              final active = _narrowPageIndex == index;
+              return GestureDetector(
+                onTap: () => _narrowPageController.animateToPage(
+                  index,
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                ),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: active ? 18 : 6,
+                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? themeColor
+                        : Colors.white.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ],
     );
   }
 
