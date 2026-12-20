@@ -39,9 +39,7 @@ void main() {
   });
 
   group('MusicAudioHandler', () {
-    test(
-      'publishes metadata immediately and discards stale art downloads',
-      () async {
+    test('publishes metadata immediately and drops stale art', () async {
       final firstArt = Completer<Uri?>();
       final secondArt = Completer<Uri?>();
       var calls = 0;
@@ -82,9 +80,7 @@ void main() {
       handler.unbind();
     });
 
-    test(
-      'updates mediaItem duration when decoder reports real length',
-      () async {
+    test('updates mediaItem duration from decoder stream', () async {
       final handler = MusicAudioHandler();
       final state = PlayerState();
       handler.bindCallbacksOnly(state);
@@ -98,9 +94,7 @@ void main() {
       handler.unbind();
     });
 
-    test(
-      'emits accurate speed, Android compact indices, and stop idle state',
-      () async {
+    test('syncs speed, compact actions, queue, and stop state', () async {
       var stopped = false;
       Duration? sought;
       int? skippedTo;
