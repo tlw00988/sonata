@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' as mk;
+import 'mpris_service.dart';
 import 'player_state.dart';
 import '../models/models.dart';
 import '../api/api.dart';
@@ -13,6 +15,8 @@ class PlayerController extends ChangeNotifier {
   final List<StreamSubscription> _subscriptions = [];
 
   MusicRepository? _repository;
+  MprisService? _mpris;
+  StreamSubscription? _mediaItemSub;
 
   /// 封面取色结果缓存，key 是已经解析好的封面地址。
   ///
@@ -33,6 +37,31 @@ class PlayerController extends ChangeNotifier {
     _player = mk.Player();
     _setupListeners();
     _bindAudioHandler();
+    _startMpris();
+  }
+
+  void _startMpris() {
+    if (kIsWeb || !Platform.isLinux) return;
+    final mpris = MprisService(
+      player: _player,
+      state: _state,
+      onPlay: play,
+      onPause: pause,
+      onStop: stop,
+      onSeek: seek,
+      onNext: playNext,
+      onPrevious: playPrevious,
+      onSetVolume: setVolume,
+      onSetShuffle: setShuffle,
+      onSetRepeat: setRepeat,
+    );
+    _mpris = mpris;
+    _mediaItemSub = audioHandler.mediaItem.listen((item) {
+      if (item != null) {
+        mpris.updateArtUri(item.id, item.artUri);
+      }
+    });
+    unawaited(mpris.start());
   }
 
   void _bindAudioHandler() {
@@ -241,6 +270,7 @@ class PlayerController extends ChangeNotifier {
     try {
       await _player.seek(position);
       _state.setPosition(position);
+      _mpris?.emitSeeked(position);
     } catch (e) {
       _state.setError('Failed to seek: $e');
     }
@@ -378,6 +408,12 @@ class PlayerController extends ChangeNotifier {
       sub.cancel();
     }
     _subscriptions.clear();
+    _mediaItemSub?.cancel();
+    _mediaItemSub = null;
+    if (_mpris != null) {
+      unawaited(_mpris!.dispose());
+      _mpris = null;
+    }
     audioHandler.unbind();
     _player.dispose();
     super.dispose();
