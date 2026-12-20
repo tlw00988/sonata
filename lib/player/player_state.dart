@@ -1,9 +1,14 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 
 enum PlaybackState { stopped, playing, paused, buffering, error }
 
 class PlayerState extends ChangeNotifier {
+  final Random _random = Random();
+  final List<int> _shuffleHistory = [];
+
   Track? _currentTrack;
   List<Track> _queue = [];
   int _currentIndex = -1;
@@ -37,21 +42,25 @@ class PlayerState extends ChangeNotifier {
   bool get hasQueue => _queue.isNotEmpty;
   bool get hasCurrentTrack => _currentTrack != null;
   double get progress => _duration.inMilliseconds > 0
-      ? _position.inMilliseconds / _duration.inMilliseconds
+      ? (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0)
       : 0.0;
 
   String get formattedPosition => _formatDuration(_position);
   String get formattedDuration => _formatDuration(_duration);
 
   String _formatDuration(Duration d) {
+    final hours = d.inHours;
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '$hours:$minutes:$seconds';
+    }
     return '$minutes:$seconds';
   }
 
   void setCurrentTrack(Track track, {int? index}) {
     _currentTrack = track;
-    _isFavorite = false;
+    _isFavorite = track.starred;
     if (index != null) {
       _currentIndex = index;
     }
@@ -62,12 +71,14 @@ class PlayerState extends ChangeNotifier {
   }
 
   void setQueue(List<Track> tracks, {int startIndex = 0}) {
+    _shuffleHistory.clear();
+    if (tracks.isEmpty) {
+      clearQueue();
+      return;
+    }
     _queue = List.from(tracks);
     _currentIndex = startIndex.clamp(0, _queue.length - 1);
-    if (_queue.isNotEmpty) {
-      setCurrentTrack(_queue[_currentIndex], index: _currentIndex);
-    }
-    notifyListeners();
+    setCurrentTrack(_queue[_currentIndex], index: _currentIndex);
   }
 
   void addToQueue(Track track) {
@@ -78,8 +89,17 @@ class PlayerState extends ChangeNotifier {
   void removeFromQueue(int index) {
     if (index >= 0 && index < _queue.length) {
       _queue.removeAt(index);
-      if (index <= _currentIndex && _currentIndex > 0) {
+      _shuffleHistory.removeWhere((i) => i == index);
+      for (var i = 0; i < _shuffleHistory.length; i++) {
+        if (_shuffleHistory[i] > index) _shuffleHistory[i]--;
+      }
+      if (_queue.isEmpty) {
+        _currentIndex = -1;
+        _currentTrack = null;
+      } else if (index < _currentIndex) {
         _currentIndex--;
+      } else if (index == _currentIndex) {
+        _currentIndex = _currentIndex.clamp(0, _queue.length - 1);
       }
       notifyListeners();
     }
@@ -87,6 +107,7 @@ class PlayerState extends ChangeNotifier {
 
   void clearQueue() {
     _queue.clear();
+    _shuffleHistory.clear();
     _currentIndex = -1;
     _currentTrack = null;
     _position = Duration.zero;
@@ -100,6 +121,7 @@ class PlayerState extends ChangeNotifier {
 
     final item = _queue.removeAt(oldIndex);
     _queue.insert(newIndex, item);
+    _shuffleHistory.clear();
 
     if (oldIndex == _currentIndex) {
       _currentIndex = newIndex;
@@ -117,7 +139,7 @@ class PlayerState extends ChangeNotifier {
       _error = null;
       _themeColor = null;
     } else if (state == PlaybackState.error) {
-      _error = 'Playback error';
+      _error ??= 'Playback error';
     } else {
       _error = null;
     }
@@ -139,15 +161,22 @@ class PlayerState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleShuffle() {
-    _isShuffle = !_isShuffle;
+  void setShuffle(bool enabled) {
+    if (_isShuffle == enabled) return;
+    _isShuffle = enabled;
+    if (!_isShuffle) _shuffleHistory.clear();
     notifyListeners();
   }
 
-  void toggleRepeat() {
-    _isRepeat = !_isRepeat;
+  void toggleShuffle() => setShuffle(!_isShuffle);
+
+  void setRepeat(bool enabled) {
+    if (_isRepeat == enabled) return;
+    _isRepeat = enabled;
     notifyListeners();
   }
+
+  void toggleRepeat() => setRepeat(!_isRepeat);
 
   void setThemeColor(Color? color) {
     if (_themeColor == color) return;
@@ -162,61 +191,95 @@ class PlayerState extends ChangeNotifier {
 
   void setError(String? error) {
     _error = error;
-    _playbackState = PlaybackState.error;
+    if (error != null) {
+      _playbackState = PlaybackState.error;
+    } else if (_playbackState == PlaybackState.error) {
+      _playbackState = PlaybackState.stopped;
+    }
     notifyListeners();
   }
 
   void setFavorite(bool favorite) {
     _isFavorite = favorite;
+    if (_currentTrack != null) {
+      _currentTrack = _currentTrack!.copyWith(starred: favorite);
+      if (_currentIndex >= 0 && _currentIndex < _queue.length) {
+        _queue[_currentIndex] = _queue[_currentIndex].copyWith(
+          starred: favorite,
+        );
+      }
+    }
     notifyListeners();
   }
 
   void toggleFavorite() {
-    _isFavorite = !_isFavorite;
-    notifyListeners();
+    setFavorite(!_isFavorite);
   }
 
-  Track? getNextTrack() {
+  int? _nextIndex() {
     if (_queue.isEmpty) return null;
     if (_isShuffle) {
-      final random = DateTime.now().millisecondsSinceEpoch % _queue.length;
-      return _queue[random];
+      if (_queue.length == 1) return _isRepeat ? 0 : null;
+      var candidate = _random.nextInt(_queue.length - 1);
+      if (candidate >= _currentIndex) candidate++;
+      return candidate;
     }
     final nextIndex = _currentIndex + 1;
     if (nextIndex < _queue.length) {
-      return _queue[nextIndex];
-    }
-    if (_isRepeat && _queue.isNotEmpty) {
-      return _queue[0];
+      return nextIndex;
     }
     return null;
+  }
+
+  int? _previousIndex() {
+    if (_queue.isEmpty) return null;
+    if (_isShuffle && _shuffleHistory.isNotEmpty) {
+      return _shuffleHistory.last;
+    }
+    final prevIndex = _currentIndex - 1;
+    if (prevIndex >= 0) {
+      return prevIndex;
+    }
+    return null;
+  }
+
+  Track? getNextTrack() {
+    final idx = _nextIndex();
+    return idx != null ? _queue[idx] : null;
   }
 
   Track? getPreviousTrack() {
-    if (_queue.isEmpty) return null;
-    final prevIndex = _currentIndex - 1;
-    if (prevIndex >= 0) {
-      return _queue[prevIndex];
-    }
-    if (_isRepeat && _queue.isNotEmpty) {
-      return _queue[_queue.length - 1];
-    }
-    return null;
+    final idx = _previousIndex();
+    return idx != null ? _queue[idx] : null;
   }
 
-  void playNext() {
-    final next = getNextTrack();
-    if (next != null) {
-      final nextIndex = _queue.indexOf(next);
-      setCurrentTrack(next, index: nextIndex);
+  bool playNext() {
+    final nextIdx = _nextIndex();
+    if (nextIdx == null) return false;
+    if (_isShuffle && _currentIndex >= 0 && _currentIndex < _queue.length) {
+      _shuffleHistory.add(_currentIndex);
+      if (_shuffleHistory.length > 50) {
+        _shuffleHistory.removeAt(0);
+      }
     }
+    setCurrentTrack(_queue[nextIdx], index: nextIdx);
+    return true;
   }
 
-  void playPrevious() {
-    final prev = getPreviousTrack();
-    if (prev != null) {
-      final prevIndex = _queue.indexOf(prev);
-      setCurrentTrack(prev, index: prevIndex);
+  bool playPrevious() {
+    if (_queue.isEmpty) return false;
+    if (_isShuffle && _shuffleHistory.isNotEmpty) {
+      final prevIdx = _shuffleHistory.removeLast();
+      if (prevIdx >= 0 && prevIdx < _queue.length) {
+        setCurrentTrack(_queue[prevIdx], index: prevIdx);
+        return true;
+      }
     }
+    final prevIdx = _currentIndex - 1;
+    if (prevIdx >= 0) {
+      setCurrentTrack(_queue[prevIdx], index: prevIdx);
+      return true;
+    }
+    return false;
   }
 }

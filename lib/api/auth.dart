@@ -1,5 +1,7 @@
-import 'package:crypto/crypto.dart';
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 class SubsonicAuth {
   final String username;
@@ -37,10 +39,9 @@ class SubsonicAuth {
   });
 
   static String _generateSalt() {
-    final random = DateTime.now().millisecondsSinceEpoch.toString();
-    final bytes = utf8.encode(random);
-    final digest = sha256.convert(bytes);
-    return digest.toString().substring(0, 8);
+    final random = Random.secure();
+    final bytes = List<int>.generate(8, (_) => random.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   static String _generateToken(String password, String salt) {
@@ -57,7 +58,7 @@ class SubsonicAuth {
       't': token,
       's': salt,
     },
-    'v': version.toString(),
+    'v': version,
     'c': clientName,
   };
 }

@@ -15,6 +15,12 @@ class MusicAudioHandler extends audio.BaseAudioHandler {
   void Function()? _onNext;
   void Function()? _onPrevious;
   final List<StreamSubscription> _subscriptions = [];
+  final Dio _artDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 15),
+    ),
+  );
   Timer? _syncTimer;
 
   void bind(
@@ -24,11 +30,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler {
     void Function()? onNext,
     void Function()? onPrevious,
   }) {
-    for (final sub in _subscriptions) {
-      sub.cancel();
-    }
-    _subscriptions.clear();
-    _syncTimer?.cancel();
+    unbind();
 
     _player = player;
     _repository = repository;
@@ -45,6 +47,19 @@ class MusicAudioHandler extends audio.BaseAudioHandler {
     _subscriptions.add(
       _player!.stream.buffering.listen((_) => _throttledSync()),
     );
+  }
+
+  void unbind() {
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    _subscriptions.clear();
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _player = null;
+    _repository = null;
+    _onNext = null;
+    _onPrevious = null;
   }
 
   void _throttledSync() {
@@ -90,11 +105,13 @@ class MusicAudioHandler extends audio.BaseAudioHandler {
       final tempDir = await getTemporaryDirectory();
       final file = File('${tempDir.path}/audio_art_$trackId.jpg');
       if (!await file.exists()) {
-        final resp = await Dio().get<List<int>>(
+        final resp = await _artDio.get<List<int>>(
           url,
           options: Options(responseType: ResponseType.bytes),
         );
-        await file.writeAsBytes(resp.data!);
+        if (resp.data != null) {
+          await file.writeAsBytes(resp.data!);
+        }
       }
       return Uri.file(file.path);
     } catch (e) {

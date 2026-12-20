@@ -57,12 +57,21 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Use repository from Provider if available
-    final repo = context.read<MusicRepository?>();
+    // Subscribe to repository changes so login / server switch / disconnect
+    // updates the library immediately without restarting the app.
+    final repo = Provider.of<MusicRepository?>(context);
     if (repo != _repository) {
       _repository = repo;
       if (_repository != null) {
         _loadAllData();
+      } else {
+        _songs = [];
+        _albums = [];
+        _artists = [];
+        _playlists = [];
+        _error = null;
+        _isLoading = false;
+        _albumCursor = -1;
       }
     }
     // 注册曲库这一部分按键语义：菜单 + 上下切分区、菜单 + 左右翻专辑。

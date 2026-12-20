@@ -19,8 +19,17 @@ class SonataApp extends StatefulWidget {
   State<SonataApp> createState() => _SonataAppState();
 }
 
+typedef UpdateRepositoryCallback =
+    void Function(
+      String serverUrl, {
+      String username,
+      String password,
+      String apiKey,
+    });
+
 class _SonataAppState extends State<SonataApp> {
   MusicRepository? _repository;
+  PlayerController? _playerController;
   bool _isInitialized = false;
   ThemeMode _themeMode = ThemeMode.system;
 
@@ -70,7 +79,8 @@ class _SonataAppState extends State<SonataApp> {
         });
         return;
       }
-      final client = SubsonicClient(baseUrl: serverUrl, auth: auth);
+      final normalizedUrl = serverUrl.trim().replaceAll(RegExp(r'/+$'), '');
+      final client = SubsonicClient(baseUrl: normalizedUrl, auth: auth);
       _repository = MusicRepository(client);
     }
     setState(() {
@@ -78,15 +88,26 @@ class _SonataAppState extends State<SonataApp> {
     });
   }
 
-  void _updateRepository(String serverUrl, String username, String password) {
-    final auth = SubsonicAuth(username: username, password: password);
-    final client = SubsonicClient(baseUrl: serverUrl, auth: auth);
+  void _updateRepository(
+    String serverUrl, {
+    String username = '',
+    String password = '',
+    String apiKey = '',
+  }) {
+    final normalizedUrl = serverUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final auth = apiKey.isNotEmpty
+        ? SubsonicAuth(username: 'unused', apiKey: apiKey)
+        : SubsonicAuth(username: username, password: password);
+    final client = SubsonicClient(baseUrl: normalizedUrl, auth: auth);
+    final nextRepo = MusicRepository(client);
+    _playerController?.setRepository(nextRepo);
     setState(() {
-      _repository = MusicRepository(client);
+      _repository = nextRepo;
     });
   }
 
   void _clearRepository() {
+    _playerController?.setRepository(null);
     setState(() {
       _repository = null;
     });
@@ -115,17 +136,15 @@ class _SonataAppState extends State<SonataApp> {
           create: (context) {
             final state = context.read<PlayerState>();
             final controller = PlayerController(state: state);
+            _playerController = controller;
             if (_repository != null) {
-              controller.setRepository(_repository!);
+              controller.setRepository(_repository);
             }
             return controller;
           },
         ),
-        if (_repository != null)
-          Provider<MusicRepository>.value(value: _repository!),
-        Provider<Function(String, String, String)>.value(
-          value: _updateRepository,
-        ),
+        Provider<MusicRepository?>.value(value: _repository),
+        Provider<UpdateRepositoryCallback>.value(value: _updateRepository),
         Provider<Function()>.value(value: _clearRepository),
         Provider<Function(ThemeMode)>.value(value: setThemeMode),
         Provider<ThemeMode>.value(value: _themeMode),
@@ -250,7 +269,9 @@ class _SonataAppState extends State<SonataApp> {
             // stuck on the static scheme and they never pick up the colour
             // of the track being played.
             builder: (context, child) {
-              final color = context.watch<PlayerState>().themeColor;
+              final color = context.select<PlayerState, Color?>(
+                (state) => state.themeColor,
+              );
               if (color == null) return child ?? const SizedBox.shrink();
 
               // Read the brightness without Theme.of: the builder context may

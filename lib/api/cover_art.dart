@@ -29,7 +29,7 @@ String? resolveCoverUrl(BuildContext context, String coverArt) {
   }
   if (isLocalCoverPath(coverArt)) return coverArt;
   try {
-    return context.read<MusicRepository>().getCoverArtUrl(coverArt);
+    return context.read<MusicRepository?>()?.getCoverArtUrl(coverArt);
   } catch (_) {
     return null;
   }

@@ -10,6 +10,7 @@ import '../main.dart' show audioHandler;
 class PlayerController extends ChangeNotifier {
   late final mk.Player _player;
   final PlayerState _state;
+  final List<StreamSubscription> _subscriptions = [];
 
   MusicRepository? _repository;
 
@@ -21,6 +22,9 @@ class PlayerController extends ChangeNotifier {
 
   /// 自增令牌，用于丢弃已经切歌之后才返回的过期取色结果。
   int _themeColorRequest = 0;
+
+  /// 自增令牌，用于丢弃已经切歌之后才返回的过期歌词结果。
+  int _lyricsRequest = 0;
 
   PlayerState get state => _state;
 
@@ -37,7 +41,7 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
-  void setRepository(MusicRepository repository) {
+  void setRepository(MusicRepository? repository) {
     _repository = repository;
     audioHandler.bind(
       _player,
@@ -49,57 +53,70 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _setupListeners() {
-    _player.stream.position.listen((position) {
-      _state.setPosition(position);
-    });
+    _subscriptions.add(
+      _player.stream.position.listen((position) {
+        _state.setPosition(position);
+      }),
+    );
 
-    _player.stream.duration.listen((duration) {
-      if (duration.inMilliseconds > 0) {
-        _state.setDuration(duration);
-      }
-    });
-
-    _player.stream.playing.listen((playing) {
-      if (playing) {
-        _state.setPlaybackState(PlaybackState.playing);
-      } else {
-        if (_state.playbackState == PlaybackState.playing) {
-          _state.setPlaybackState(PlaybackState.paused);
+    _subscriptions.add(
+      _player.stream.duration.listen((duration) {
+        if (duration.inMilliseconds > 0) {
+          _state.setDuration(duration);
         }
-      }
-    });
+      }),
+    );
 
-    _player.stream.completed.listen((completed) {
-      if (completed) {
-        _onCompletion();
-      }
-    });
+    _subscriptions.add(
+      _player.stream.playing.listen((playing) {
+        if (playing) {
+          _state.setPlaybackState(PlaybackState.playing);
+        } else {
+          if (_state.playbackState == PlaybackState.playing) {
+            _state.setPlaybackState(PlaybackState.paused);
+          }
+        }
+      }),
+    );
 
-    _player.stream.buffering.listen((buffering) {
-      if (buffering && _state.playbackState != PlaybackState.playing) {
-        _state.setPlaybackState(PlaybackState.buffering);
-      }
-    });
+    _subscriptions.add(
+      _player.stream.completed.listen((completed) {
+        if (completed) {
+          _onCompletion();
+        }
+      }),
+    );
+
+    _subscriptions.add(
+      _player.stream.buffering.listen((buffering) {
+        if (buffering && _state.playbackState != PlaybackState.playing) {
+          _state.setPlaybackState(PlaybackState.buffering);
+        }
+      }),
+    );
   }
 
   void _onCompletion() {
-    if (_state.isRepeat && _state.currentTrack != null) {
+    final finished = _state.currentTrack;
+    if (finished != null && !finished.isLocal) {
+      unawaited(scrobble(finished, submission: true));
+    }
+
+    if (_state.isRepeat && finished != null) {
       // 单曲循环不换曲目，封面地址也没变，主动把主题色再套用一次，
       // 避免循环回到同一首时主题色被清掉后不再恢复。
-      _syncThemeColor(_state.currentTrack!);
+      _syncThemeColor(finished);
       seek(Duration.zero);
       play();
+    } else if (_state.playNext() && _state.currentTrack != null) {
+      playTrack(_state.currentTrack!);
     } else {
-      _state.playNext();
-      if (_state.currentTrack != null) {
-        playTrack(_state.currentTrack!);
-      } else {
-        _state.setPlaybackState(PlaybackState.stopped);
-      }
+      _state.setPlaybackState(PlaybackState.stopped);
     }
   }
 
   String _getStreamUrl(Track track) {
+    if (track.isLocal) return track.path;
     if (_repository != null && track.id.isNotEmpty) {
       return _repository!.getStreamUrl(track.id, estimateContentLength: true);
     }
@@ -136,6 +153,9 @@ class PlayerController extends ChangeNotifier {
 
       _fetchLyrics(trackWithFullArt);
       audioHandler.setTrack(trackWithFullArt);
+      if (!trackWithFullArt.isLocal) {
+        unawaited(scrobble(trackWithFullArt, submission: false));
+      }
     } catch (e) {
       _state.setError('Failed to play track: $e');
       if (kDebugMode) {
@@ -145,21 +165,38 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _fetchLyrics(Track track) async {
+    final request = ++_lyricsRequest;
+    _state.setLyrics(null);
+
     if (track.isLocal) {
       try {
-        _state.setLyrics(await loadLocalLyrics(track.path));
+        final lyrics = await loadLocalLyrics(track.path);
+        if (request == _lyricsRequest) {
+          _state.setLyrics(lyrics);
+        }
       } catch (e) {
-        _state.setLyrics(null);
+        if (request == _lyricsRequest) {
+          _state.setLyrics(null);
+        }
       }
       return;
     }
 
     if (_repository != null) {
       try {
-        final lyrics = await _repository!.getLyricsBySongId(track.id);
-        _state.setLyrics(lyrics);
+        var lyrics = await _repository!.getLyricsBySongId(track.id);
+        if ((lyrics == null || lyrics.isEmpty) &&
+            track.title.isNotEmpty &&
+            track.artist.isNotEmpty) {
+          lyrics = await _repository!.getLyrics(track.artist, track.title);
+        }
+        if (request == _lyricsRequest) {
+          _state.setLyrics(lyrics);
+        }
       } catch (e) {
-        _state.setLyrics(null);
+        if (request == _lyricsRequest) {
+          _state.setLyrics(null);
+        }
       }
     }
   }
@@ -210,20 +247,19 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> playNext() async {
-    _state.playNext();
-    if (_state.currentTrack != null) {
+    if (_state.playNext() && _state.currentTrack != null) {
       await playTrack(_state.currentTrack!);
     }
   }
 
   Future<void> playPrevious() async {
-    _state.playPrevious();
-    if (_state.currentTrack != null) {
+    if (_state.playPrevious() && _state.currentTrack != null) {
       await playTrack(_state.currentTrack!);
     }
   }
 
   Future<void> playQueue(List<Track> tracks, {int startIndex = 0}) async {
+    if (tracks.isEmpty) return;
     final tracksWithArt = tracks
         .map((t) => t.copyWith(coverArt: _getCoverArtUrl(t)))
         .toList();
@@ -239,11 +275,11 @@ class PlayerController extends ChangeNotifier {
   }
 
   void setShuffle(bool enabled) {
-    _state.toggleShuffle();
+    _state.setShuffle(enabled);
   }
 
   void setRepeat(bool enabled) {
-    _state.toggleRepeat();
+    _state.setRepeat(enabled);
   }
 
   void updateThemeColor(Color? color) {
@@ -295,26 +331,26 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite(Track track) async {
-    if (_repository == null) return;
+    if (_repository == null || track.isLocal) return;
 
     try {
       if (_state.isFavorite) {
-        await _repository!.unstar(track.id);
-        _state.setFavorite(false);
+        final ok = await _repository!.unstar(track.id);
+        if (ok) _state.setFavorite(false);
       } else {
-        await _repository!.star(track.id);
-        _state.setFavorite(true);
+        final ok = await _repository!.star(track.id);
+        if (ok) _state.setFavorite(true);
       }
     } catch (e) {
       if (kDebugMode) print('Failed to toggle favorite: $e');
     }
   }
 
-  Future<void> scrobble(Track track) async {
-    if (_repository == null) return;
+  Future<void> scrobble(Track track, {bool submission = true}) async {
+    if (_repository == null || track.isLocal) return;
 
     try {
-      await _repository!.scrobble(track.id);
+      await _repository!.scrobble(track.id, submission: submission);
     } catch (e) {
       if (kDebugMode) print('Failed to scrobble: $e');
     }
@@ -322,6 +358,11 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final sub in _subscriptions) {
+      sub.cancel();
+    }
+    _subscriptions.clear();
+    audioHandler.unbind();
     _player.dispose();
     super.dispose();
   }
