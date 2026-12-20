@@ -12,6 +12,19 @@ String _resolveCoverArt(BuildContext context, String id) {
   return resolveCoverUrl(context, id) ?? '';
 }
 
+/// Merges [incoming] local tracks into [existing], deduplicating by file path
+/// while preserving existing order.
+List<Track> mergeLocalTracks(List<Track> existing, List<Track> incoming) {
+  final seen = <String>{for (final t in existing) t.path};
+  final merged = List<Track>.from(existing);
+  for (final track in incoming) {
+    if (seen.add(track.path)) {
+      merged.add(track);
+    }
+  }
+  return merged;
+}
+
 /// Hands control back to the player once playback starts from a detail
 /// route. Those routes are pushed on top of the bottom navigation, so
 /// without popping them the tab switch stays invisible.
@@ -46,6 +59,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   /// 遥控器"菜单 + ←/→"在专辑之间翻页时的游标，-1 表示还没进过专辑页。
   int _albumCursor = -1;
 
+  /// 自增令牌，防止切换或断开服务器时旧的曲库请求晚返回覆盖当前状态。
+  int _loadDataRequest = 0;
+
   TvInputController? _tv;
 
   @override
@@ -66,6 +82,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (_repository != null) {
         _loadAllData();
       } else {
+        _loadDataRequest++;
         _songs = [];
         _albums = [];
         _artists = [];
@@ -124,7 +141,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> _loadAllData() async {
-    if (_repository == null) return;
+    final repo = _repository;
+    if (repo == null) return;
+    final request = ++_loadDataRequest;
 
     setState(() {
       _isLoading = true;
@@ -132,17 +151,17 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
 
     try {
-      final songsFuture = _repository!.getSongs(size: 500);
-      final albumsFuture = _repository!.getAlbums(size: 500);
-      final artistsFuture = _repository!.getArtists(size: 500);
-      final playlistsFuture = _repository!.getPlaylists();
+      final songsFuture = repo.getSongs(size: 500);
+      final albumsFuture = repo.getAlbums(size: 500);
+      final artistsFuture = repo.getArtists(size: 500);
+      final playlistsFuture = repo.getPlaylists();
 
       final songs = await songsFuture;
       final albums = await albumsFuture;
       final artists = await artistsFuture;
       final playlists = await playlistsFuture;
 
-      if (!mounted) return;
+      if (!mounted || request != _loadDataRequest) return;
       setState(() {
         _songs = songs;
         _albums = albums;
@@ -151,7 +170,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _loadDataRequest) return;
       final loc = AppLocalizations.of(context)!;
       setState(() {
         _error = loc.failedToLoadLibrary(e.toString());
@@ -200,6 +219,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       await _localRepository.saveScanDirectories([...known, dirPath]);
     }
 
+    if (!mounted) return;
     setState(() {
       _isScanningLocal = true;
     });
@@ -208,7 +228,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       final tracks = await _localRepository.scanDirectory(dirPath);
       if (!mounted) return;
       setState(() {
-        _localTracks.addAll(tracks);
+        _localTracks = mergeLocalTracks(_localTracks, tracks);
         _isScanningLocal = false;
       });
     } catch (e) {
@@ -241,7 +261,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
         if (!mounted) return;
         setState(() {
-          _localTracks.addAll(tracks);
+          _localTracks = mergeLocalTracks(_localTracks, tracks);
         });
       }
     } catch (e) {
@@ -1657,11 +1677,13 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   Future<void> _loadTracks() async {
     try {
       final playlist = await widget.repository.getPlaylist(widget.playlist.id);
+      if (!mounted) return;
       setState(() {
         _tracks = playlist?.tracks ?? [];
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
       });

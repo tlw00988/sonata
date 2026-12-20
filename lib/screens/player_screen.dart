@@ -30,6 +30,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 队列抽屉是否展开。遥控器返回键要先关抽屉、再走系统返回，所以这个
   /// 状态必须是普通的字段，PopScope 的 canPop 才能在正确的时机读到。
   bool _drawerOpen = false;
+  String? _lastShownError;
 
   /// 打开抽屉后把焦点送到关闭按钮，否则焦点会留在被遮罩盖住的 dock 上，
   /// 方向键看起来"没反应"。关闭时再把焦点还给 dock 上的队列按钮。
@@ -193,6 +194,23 @@ class _PlayerScreenState extends State<PlayerScreen>
         final track = playerState.currentTrack;
         final screenWidth = MediaQuery.of(context).size.width;
         final isWide = screenWidth > 900;
+        final error = playerState.error;
+        if (error == null) {
+          _lastShownError = null;
+        } else if (error != _lastShownError) {
+          _lastShownError = error;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(error),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+          });
+        }
 
         return Scaffold(
           backgroundColor: Colors.black,
@@ -819,6 +837,17 @@ class _PlayerScreenState extends State<PlayerScreen>
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (playerState.hasQueue)
+                          IconButton(
+                            icon: const Icon(
+                              Icons.clear_all,
+                              color: Colors.white54,
+                              size: 20,
+                            ),
+                            tooltip: AppLocalizations.of(context)!.clearQueue,
+                            onPressed: () =>
+                                context.read<PlayerController>().clearQueue(),
+                          ),
                         IconButton(
                           autofocus: true,
                           focusNode: _drawerCloseNode,
@@ -827,6 +856,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                             color: Colors.white54,
                             size: 20,
                           ),
+                          tooltip: AppLocalizations.of(context)!.closeQueue,
                           onPressed: _closeDrawer,
                         ),
                       ],
@@ -905,6 +935,17 @@ class _PlayerScreenState extends State<PlayerScreen>
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (playerState.hasQueue)
+                          IconButton(
+                            icon: const Icon(
+                              Icons.clear_all,
+                              color: Colors.white54,
+                              size: 20,
+                            ),
+                            tooltip: AppLocalizations.of(context)!.clearQueue,
+                            onPressed: () =>
+                                context.read<PlayerController>().clearQueue(),
+                          ),
                         IconButton(
                           autofocus: true,
                           focusNode: _drawerCloseNode,
@@ -913,6 +954,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                             color: Colors.white54,
                             size: 20,
                           ),
+                          tooltip: AppLocalizations.of(context)!.closeQueue,
                           onPressed: _closeDrawer,
                         ),
                       ],
