@@ -42,10 +42,8 @@ Future<void> main() async {
           rewindInterval: Duration(seconds: 10),
         ),
       );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('AudioService.init failed, using fallback handler: $e');
-      }
+    } catch (e, st) {
+      debugPrint('AudioService.init failed, using fallback handler: $e\n$st');
       audioHandler = MusicAudioHandler();
     }
   }
