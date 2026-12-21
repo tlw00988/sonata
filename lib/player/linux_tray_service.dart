@@ -420,10 +420,11 @@ class LinuxTrayService {
         name: _watcherName,
         path: DBusObjectPath(_watcherPath),
       );
+      final args = [DBusString(busName)];
       await watcher.callMethod(
         _watcherName,
         'RegisterStatusNotifierItem',
-        [DBusString(busName)],
+        args,
         replySignature: DBusSignature.empty,
       );
 
