@@ -76,7 +76,7 @@ class MprisService {
   final Future<void> Function(double) _onSetVolume;
   final void Function(bool) _onSetShuffle;
   final void Function(bool) _onSetRepeat;
-  final void Function(RepeatMode)? _onSetRepeatMode;
+  final void Function(RepeatMode)? onSetRepeatMode;
 
   DBusClient? _client;
   _MprisObject? _object;
@@ -107,8 +107,8 @@ class MprisService {
     required this._onSetVolume,
     required this._onSetShuffle,
     required this._onSetRepeat,
-    void Function(RepeatMode)? onSetRepeatMode,
-  }) : _onSetRepeatMode = onSetRepeatMode;
+    this.onSetRepeatMode,
+  });
 
   /// Connects to the session D-Bus and exports `/org/mpris/MediaPlayer2`.
   Future<void> start() async {
@@ -547,8 +547,9 @@ class _MprisObject extends DBusObject {
           'Playlist' => RepeatMode.all,
           _ => RepeatMode.off,
         };
-        if (_service._onSetRepeatMode != null) {
-          _service._onSetRepeatMode!(mode);
+        final onSetRepeatMode = _service.onSetRepeatMode;
+        if (onSetRepeatMode != null) {
+          onSetRepeatMode(mode);
         } else {
           _service._onSetRepeat(mode != RepeatMode.off);
         }

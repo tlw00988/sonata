@@ -800,14 +800,10 @@ class _LibraryScreenState extends State<LibraryScreen>
 
 // Search delegate that searches both remote repository (debounced) and local tracks
 class _MusicSearchDelegate extends SearchDelegate<String> {
-  final MusicRepository? _repository;
-  final List<Track> _localTracks;
+  final MusicRepository? repository;
+  final List<Track> localTracks;
 
-  _MusicSearchDelegate({
-    required MusicRepository? repository,
-    required List<Track> localTracks,
-  }) : _repository = repository,
-       _localTracks = localTracks;
+  _MusicSearchDelegate({required this.repository, required this.localTracks});
 
   @override
   List<Widget> buildActions(BuildContext context) {
@@ -828,8 +824,8 @@ class _MusicSearchDelegate extends SearchDelegate<String> {
   Widget buildResults(BuildContext context) {
     return _DebouncedSearchResults(
       query: query,
-      repository: _repository,
-      localTracks: _localTracks,
+      repository: repository,
+      localTracks: localTracks,
       immediate: true,
       onTrackSelected: (track) => close(context, track.id),
     );
@@ -839,8 +835,8 @@ class _MusicSearchDelegate extends SearchDelegate<String> {
   Widget buildSuggestions(BuildContext context) {
     return _DebouncedSearchResults(
       query: query,
-      repository: _repository,
-      localTracks: _localTracks,
+      repository: repository,
+      localTracks: localTracks,
       immediate: false,
       onTrackSelected: (track) => close(context, track.id),
     );
