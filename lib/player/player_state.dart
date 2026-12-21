@@ -45,6 +45,7 @@ class PlayerState extends ChangeNotifier {
     final adjusted = _position + _lyricsOffset;
     return adjusted.isNegative ? Duration.zero : adjusted;
   }
+
   String? get error => _error;
   bool get isFavorite => _isFavorite;
 
