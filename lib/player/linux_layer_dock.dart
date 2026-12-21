@@ -56,6 +56,7 @@ class LinuxLayerDockService {
   String _lastTrackId = '';
   bool _lastPlaying = false;
   String _lastLyricLine = '';
+  String? _lastAccentHex;
 
   LinuxLayerDockService({
     required this._state,
@@ -68,13 +69,13 @@ class LinuxLayerDockService {
   bool get isVisible => _visible;
 
   void start() {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     _channel.setMethodCallHandler(_handleNativeCall);
     _state.addListener(_onStateChanged);
   }
 
   void dispose() {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     _state.removeListener(_onStateChanged);
     _channel.setMethodCallHandler(null);
   }
@@ -94,7 +95,7 @@ class LinuxLayerDockService {
   }
 
   Future<void> show() async {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     try {
       await _channel.invokeMethod<void>('show');
       _visible = true;
@@ -105,7 +106,7 @@ class LinuxLayerDockService {
   }
 
   Future<void> hide() async {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     try {
       await _channel.invokeMethod<void>('hide');
       _visible = false;
@@ -145,12 +146,18 @@ class LinuxLayerDockService {
     final lyricLine = currentSyncedLyricLine(_state.lyrics, _state.position);
     final now = DateTime.now();
 
+    final color = _state.themeColor;
+    final accentHex = color == null
+        ? null
+        : '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
     final importantChange =
         force ||
         trackId != _lastTrackId ||
         playing != _lastPlaying ||
         lyricLine != _lastLyricLine ||
-        _state.lyrics != _lastLyrics;
+        _state.lyrics != _lastLyrics ||
+        accentHex != _lastAccentHex;
 
     if (!importantChange &&
         _lastPushAt != null &&
@@ -163,11 +170,7 @@ class LinuxLayerDockService {
     _lastPlaying = playing;
     _lastLyrics = _state.lyrics;
     _lastLyricLine = lyricLine;
-
-    final color = _state.themeColor;
-    final accentHex = color == null
-        ? null
-        : '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    _lastAccentHex = accentHex;
 
     _channel.invokeMethod<void>('updateState', {
       'title': track?.title ?? 'Sonata',
