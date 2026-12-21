@@ -420,9 +420,12 @@ class LinuxTrayService {
         name: _watcherName,
         path: DBusObjectPath(_watcherPath),
       );
-      await watcher.callMethod(_watcherName, 'RegisterStatusNotifierItem', [
-        DBusString(busName),
-      ], replySignature: DBusSignature.empty);
+      await watcher.callMethod(
+        _watcherName,
+        'RegisterStatusNotifierItem',
+        [DBusString(busName)],
+        replySignature: DBusSignature.empty,
+      );
 
       _registered = true;
       _state.addListener(_onStateChanged);
@@ -440,9 +443,7 @@ class LinuxTrayService {
     if (!_registered) return;
     _menuObject?.setPlaying(_state.isPlaying);
     final track = _state.currentTrack;
-    final title = track == null
-        ? 'Sonata'
-        : '${track.title} — ${track.artist}';
+    final title = track == null ? 'Sonata' : '${track.title} — ${track.artist}';
     _sniObject?.setTitle(title);
   }
 
