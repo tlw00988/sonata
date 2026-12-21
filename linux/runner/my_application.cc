@@ -14,6 +14,7 @@ struct _MyApplication {
   GtkWindow* window;
   FlMethodChannel* window_channel;
   LayerDock* layer_dock;
+  gboolean hide_on_close;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -21,6 +22,19 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// Intercept window close button when a system tray icon is active so playback,
+// MPRIS2, and the optional floating layer-shell dock keep running.
+static gboolean on_window_delete_event(GtkWidget* widget,
+                                       GdkEvent* /*event*/,
+                                       gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->hide_on_close) {
+    gtk_widget_hide(widget);
+    return TRUE;
+  }
+  return FALSE;
 }
 
 // Handles window control calls from Flutter's custom Linux titlebar.
@@ -76,7 +90,36 @@ static void window_method_call_cb(FlMethodChannel* channel,
     g_autoptr(FlValue) result = fl_value_new_bool(maximized);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
   } else if (g_strcmp0(method, "close") == 0) {
-    gtk_window_close(window);
+    if (self->hide_on_close) {
+      gtk_widget_hide(GTK_WIDGET(window));
+    } else {
+      gtk_window_close(window);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "setHideOnClose") == 0) {
+    FlValue* args = fl_method_call_get_args(method_call);
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL) {
+      self->hide_on_close = fl_value_get_bool(args);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "showWindow") == 0) {
+    gtk_widget_show(GTK_WIDGET(window));
+    gtk_window_present(window);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "hideWindow") == 0) {
+    gtk_widget_hide(GTK_WIDGET(window));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "toggleWindow") == 0) {
+    if (gtk_widget_get_visible(GTK_WIDGET(window))) {
+      gtk_widget_hide(GTK_WIDGET(window));
+    } else {
+      gtk_widget_show(GTK_WIDGET(window));
+      gtk_window_present(window);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(method, "quitApp") == 0) {
+    self->hide_on_close = FALSE;
+    g_application_quit(G_APPLICATION(self));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (g_strcmp0(method, "getWmName") == 0) {
     const gchar* wm_name = "";
@@ -111,6 +154,8 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_decorated(window, FALSE);
 
   gtk_window_set_default_size(window, 1280, 720);
+  g_signal_connect(window, "delete-event",
+                   G_CALLBACK(on_window_delete_event), self);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
