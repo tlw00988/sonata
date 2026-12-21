@@ -69,21 +69,19 @@ class _TrayMenuObject extends DBusObject {
   }
 
   DBusStruct _buildRoot() {
-    return _item(
-      0,
-      const {'children-display': DBusString('submenu')},
-      [
-        _labelItem(_idToggleWindow, 'Show / Hide Sonata'),
-        _separator(2),
-        _labelItem(_idPlayPause, _playing ? 'Pause' : 'Play'),
-        _labelItem(_idPrevious, 'Previous'),
-        _labelItem(_idNext, 'Next'),
-        _separator(6),
-        _labelItem(_idToggleDock, 'Toggle Floating Dock'),
-        _separator(8),
-        _labelItem(_idQuit, 'Quit'),
-      ],
-    );
+    const props = {'children-display': DBusString('submenu')};
+    final children = [
+      _labelItem(_idToggleWindow, 'Show / Hide Sonata'),
+      _separator(2),
+      _labelItem(_idPlayPause, _playing ? 'Pause' : 'Play'),
+      _labelItem(_idPrevious, 'Previous'),
+      _labelItem(_idNext, 'Next'),
+      _separator(6),
+      _labelItem(_idToggleDock, 'Toggle Floating Dock'),
+      _separator(8),
+      _labelItem(_idQuit, 'Quit'),
+    ];
+    return _item(0, props, children);
   }
 
   @override
