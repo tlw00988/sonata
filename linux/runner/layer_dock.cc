@@ -100,6 +100,9 @@ struct _LayerDock {
   double pos_y;
   double move_start_x;
   double move_start_y;
+  double pending_dx;
+  double pending_dy;
+  guint move_tick_id;
   int monitor_w;
   int monitor_h;
 };
@@ -391,22 +394,11 @@ static gboolean OnMotionNotify(GtkWidget* widget, GdkEventMotion* event,
 
 #ifdef HAVE_GTK_LAYER_SHELL
   if (dock->moving_window && dock->is_layer_shell) {
-    const double dx = event->x - dock->move_start_x;
-    const double dy = event->y - dock->move_start_y;
-    double next_x = dock->pos_x + dx;
-    double next_y = dock->pos_y + dy;
-    const double max_x = fmax(0.0, static_cast<double>(dock->monitor_w - kWindowWidth));
-    const double max_y = fmax(0.0, static_cast<double>(dock->monitor_h - kWindowHeight));
-    if (next_x < 0.0) next_x = 0.0;
-    if (next_x > max_x) next_x = max_x;
-    if (next_y < 0.0) next_y = 0.0;
-    if (next_y > max_y) next_y = max_y;
-    dock->pos_x = next_x;
-    dock->pos_y = next_y;
-    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT,
-                         static_cast<int>(next_x));
-    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP,
-                         static_cast<int>(next_y));
+    // Overwrite the pending offset instead of accumulating per event; on
+    // Wayland the surface shifts asynchronously on frame commit, so adding
+    // raw deltas every motion event creates a feedback-loop drift ("inertia").
+    dock->pending_dx = event->x - dock->move_start_x;
+    dock->pending_dy = event->y - dock->move_start_y;
     return TRUE;
   }
 #endif
@@ -432,6 +424,47 @@ static gboolean OnMotionNotify(GtkWidget* widget, GdkEventMotion* event,
   }
   return TRUE;
 }
+
+#ifdef HAVE_GTK_LAYER_SHELL
+static gboolean OnMoveTick(GtkWidget* /*widget*/, GdkFrameClock* /*clock*/,
+                           gpointer user_data) {
+  LayerDock* dock = static_cast<LayerDock*>(user_data);
+  if (!dock->moving_window || !dock->is_layer_shell) {
+    dock->move_tick_id = 0;
+    return G_SOURCE_REMOVE;
+  }
+  const double dx = dock->pending_dx;
+  const double dy = dock->pending_dy;
+  if (fabs(dx) < 0.5 && fabs(dy) < 0.5) {
+    return G_SOURCE_CONTINUE;
+  }
+  dock->pending_dx = 0.0;
+  dock->pending_dy = 0.0;
+
+  double next_x = dock->pos_x + dx;
+  double next_y = dock->pos_y + dy;
+  const double max_x =
+      fmax(0.0, static_cast<double>(dock->monitor_w - kWindowWidth));
+  const double max_y =
+      fmax(0.0, static_cast<double>(dock->monitor_h - kWindowHeight));
+  if (next_x < 0.0) next_x = 0.0;
+  if (next_x > max_x) next_x = max_x;
+  if (next_y < 0.0) next_y = 0.0;
+  if (next_y > max_y) next_y = max_y;
+
+  // Apply only the integer margin step so sub-pixel remainder isn't lost.
+  const int ix = static_cast<int>(lround(next_x));
+  const int iy = static_cast<int>(lround(next_y));
+  if (ix != static_cast<int>(lround(dock->pos_x)) ||
+      iy != static_cast<int>(lround(dock->pos_y))) {
+    dock->pos_x = static_cast<double>(ix);
+    dock->pos_y = static_cast<double>(iy);
+    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT, ix);
+    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP, iy);
+  }
+  return G_SOURCE_CONTINUE;
+}
+#endif
 
 static gboolean OnLeaveNotify(GtkWidget* widget, GdkEventCrossing* /*event*/,
                               gpointer user_data) {
@@ -481,6 +514,12 @@ static gboolean OnButtonPress(GtkWidget* widget, GdkEventButton* event,
       dock->moving_window = TRUE;
       dock->move_start_x = event->x;
       dock->move_start_y = event->y;
+      dock->pending_dx = 0.0;
+      dock->pending_dy = 0.0;
+      if (dock->move_tick_id == 0) {
+        dock->move_tick_id =
+            gtk_widget_add_tick_callback(widget, OnMoveTick, dock, nullptr);
+      }
       gtk_widget_queue_draw(widget);
       return TRUE;
     }
@@ -512,6 +551,14 @@ static gboolean OnButtonRelease(GtkWidget* widget, GdkEventButton* event,
   LayerDock* dock = static_cast<LayerDock*>(user_data);
   if (dock->moving_window) {
     dock->moving_window = FALSE;
+    dock->pending_dx = 0.0;
+    dock->pending_dy = 0.0;
+#ifdef HAVE_GTK_LAYER_SHELL
+    if (dock->move_tick_id != 0) {
+      gtk_widget_remove_tick_callback(widget, dock->move_tick_id);
+      dock->move_tick_id = 0;
+    }
+#endif
     gtk_widget_queue_draw(widget);
     return TRUE;
   }
