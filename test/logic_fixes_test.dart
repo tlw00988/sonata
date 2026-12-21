@@ -7,12 +7,7 @@ import 'package:sonata/models/models.dart';
 import 'package:sonata/player/player.dart';
 import 'package:sonata/screens/library_screen.dart';
 
-Track _track(
-  String id, {
-  int duration = 180,
-  bool starred = false,
-  bool isLocal = false,
-}) {
+Track _track(String id, {int duration = 180, bool starred = false}) {
   return Track(
     id: id,
     title: 'Title $id',
@@ -24,7 +19,6 @@ Track _track(
     coverArt: '',
     path: '/tmp/$id.mp3',
     starred: starred,
-    isLocal: isLocal,
   );
 }
 
@@ -199,15 +193,15 @@ void main() {
       'removeRemoteTracks keeps local tracks and reports current removal',
       () {
         final remote = _track('r1');
-        final local = _track('l1', isLocal: true);
+        final local = _track('local_l1');
         final state = PlayerState();
         state.setQueue([remote, local], startIndex: 0);
 
         final removedCurrent = state.removeRemoteTracks();
 
         expect(removedCurrent, isTrue);
-        expect(state.queue.map((t) => t.id).toList(), ['l1']);
-        expect(state.currentTrack?.id, 'l1');
+        expect(state.queue.map((t) => t.id).toList(), ['local_l1']);
+        expect(state.currentTrack?.id, 'local_l1');
       },
     );
 
