@@ -5,6 +5,8 @@ import '../models/models.dart';
 
 enum PlaybackState { stopped, playing, paused, buffering, error }
 
+enum RepeatMode { off, all, one }
+
 class PlayerState extends ChangeNotifier {
   final Random _random = Random();
   final List<int> _shuffleHistory = [];
@@ -17,7 +19,7 @@ class PlayerState extends ChangeNotifier {
   Duration _duration = Duration.zero;
   double _volume = 1.0;
   bool _isShuffle = false;
-  bool _isRepeat = false;
+  RepeatMode _repeatMode = RepeatMode.off;
   Color? _themeColor;
   String? _lyrics;
   String? _error;
@@ -31,7 +33,10 @@ class PlayerState extends ChangeNotifier {
   Duration get duration => _duration;
   double get volume => _volume;
   bool get isShuffle => _isShuffle;
-  bool get isRepeat => _isRepeat;
+  RepeatMode get repeatMode => _repeatMode;
+  bool get isRepeat => _repeatMode != RepeatMode.off;
+  bool get isRepeatOne => _repeatMode == RepeatMode.one;
+  bool get isRepeatAll => _repeatMode == RepeatMode.all;
   Color? get themeColor => _themeColor;
   String? get lyrics => _lyrics;
   String? get error => _error;
@@ -119,9 +124,39 @@ class PlayerState extends ChangeNotifier {
     _shuffleHistory.clear();
     _currentIndex = -1;
     _currentTrack = null;
+    _isFavorite = false;
     _position = Duration.zero;
     _duration = Duration.zero;
     notifyListeners();
+  }
+
+  /// Removes all non-local (server) tracks from the queue.
+  /// Returns `true` if the previously active track was removed.
+  bool removeRemoteTracks() {
+    if (_queue.every((t) => t.isLocal)) return false;
+    final oldCurrent = _currentTrack;
+    final removedCurrent = oldCurrent != null && !oldCurrent.isLocal;
+    _queue.removeWhere((t) => !t.isLocal);
+    _shuffleHistory.clear();
+    if (_queue.isEmpty) {
+      _currentIndex = -1;
+      _currentTrack = null;
+      _isFavorite = false;
+      _position = Duration.zero;
+      _duration = Duration.zero;
+    } else if (removedCurrent) {
+      _currentIndex = 0;
+      final next = _queue[0];
+      _currentTrack = next;
+      _isFavorite = next.starred;
+      _position = Duration.zero;
+      _duration = Duration(seconds: next.duration);
+      _error = null;
+    } else if (oldCurrent != null) {
+      _currentIndex = _queue.indexWhere((t) => t.path == oldCurrent.path);
+    }
+    notifyListeners();
+    return removedCurrent;
   }
 
   void moveQueueItem(int oldIndex, int newIndex) {
@@ -179,13 +214,24 @@ class PlayerState extends ChangeNotifier {
 
   void toggleShuffle() => setShuffle(!_isShuffle);
 
-  void setRepeat(bool enabled) {
-    if (_isRepeat == enabled) return;
-    _isRepeat = enabled;
+  void setRepeatMode(RepeatMode mode) {
+    if (_repeatMode == mode) return;
+    _repeatMode = mode;
     notifyListeners();
   }
 
-  void toggleRepeat() => setRepeat(!_isRepeat);
+  void setRepeat(bool enabled) {
+    setRepeatMode(enabled ? RepeatMode.one : RepeatMode.off);
+  }
+
+  void toggleRepeat() {
+    final next = switch (_repeatMode) {
+      RepeatMode.off => RepeatMode.all,
+      RepeatMode.all => RepeatMode.one,
+      RepeatMode.one => RepeatMode.off,
+    };
+    setRepeatMode(next);
+  }
 
   void setThemeColor(Color? color) {
     if (_themeColor == color) return;
@@ -228,7 +274,9 @@ class PlayerState extends ChangeNotifier {
   int? _nextIndex() {
     if (_queue.isEmpty) return null;
     if (_isShuffle) {
-      if (_queue.length == 1) return _isRepeat ? 0 : null;
+      if (_queue.length == 1) {
+        return _repeatMode != RepeatMode.off ? 0 : null;
+      }
       var candidate = _random.nextInt(_queue.length - 1);
       if (candidate >= _currentIndex) candidate++;
       return candidate;
@@ -236,6 +284,9 @@ class PlayerState extends ChangeNotifier {
     final nextIndex = _currentIndex + 1;
     if (nextIndex < _queue.length) {
       return nextIndex;
+    }
+    if (_repeatMode == RepeatMode.all) {
+      return 0;
     }
     return null;
   }
@@ -248,6 +299,9 @@ class PlayerState extends ChangeNotifier {
     final prevIndex = _currentIndex - 1;
     if (prevIndex >= 0) {
       return prevIndex;
+    }
+    if (_repeatMode == RepeatMode.all && _queue.length > 1) {
+      return _queue.length - 1;
     }
     return null;
   }
@@ -287,6 +341,11 @@ class PlayerState extends ChangeNotifier {
     final prevIdx = _currentIndex - 1;
     if (prevIdx >= 0) {
       setCurrentTrack(_queue[prevIdx], index: prevIdx);
+      return true;
+    }
+    if (_repeatMode == RepeatMode.all && _queue.length > 1) {
+      final lastIdx = _queue.length - 1;
+      setCurrentTrack(_queue[lastIdx], index: lastIdx);
       return true;
     }
     return false;

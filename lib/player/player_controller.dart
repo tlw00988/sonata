@@ -57,6 +57,7 @@ class PlayerController extends ChangeNotifier {
       onSetVolume: setVolume,
       onSetShuffle: setShuffle,
       onSetRepeat: setRepeat,
+      onSetRepeatMode: setRepeatMode,
     );
     _mpris = mpris;
     _mediaItemSub = audioHandler.mediaItem.listen((item) {
@@ -79,6 +80,7 @@ class PlayerController extends ChangeNotifier {
       onSkipToQueueItem: playQueueIndex,
       onSetShuffle: setShuffle,
       onSetRepeat: setRepeat,
+      onSetRepeatMode: setRepeatMode,
     );
   }
 
@@ -137,7 +139,7 @@ class PlayerController extends ChangeNotifier {
       unawaited(scrobble(finished, submission: true));
     }
 
-    if (_state.isRepeat && finished != null) {
+    if (_state.isRepeatOne && finished != null) {
       // 单曲循环不换曲目，封面地址也没变，主动把主题色再套用一次，
       // 避免循环回到同一首时主题色被清掉后不再恢复。
       _syncThemeColor(finished);
@@ -314,8 +316,14 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> playPrevious() async {
+    if (_state.currentTrack != null && _state.position.inSeconds >= 3) {
+      await seek(Duration.zero);
+      return;
+    }
     if (_state.playPrevious() && _state.currentTrack != null) {
       await playTrack(_state.currentTrack!);
+    } else if (_state.currentTrack != null) {
+      await seek(Duration.zero);
     }
   }
 
@@ -364,6 +372,21 @@ class PlayerController extends ChangeNotifier {
 
   void setRepeat(bool enabled) {
     _state.setRepeat(enabled);
+  }
+
+  void setRepeatMode(RepeatMode mode) {
+    _state.setRepeatMode(mode);
+  }
+
+  /// Clears server-backed tracks from the queue after disconnecting from a
+  /// Navidrome/Subsonic server, stopping playback if a remote track was active.
+  Future<void> clearRemoteTracksOnDisconnect() async {
+    final removedCurrent = _state.removeRemoteTracks();
+    if (!_state.hasQueue) {
+      await stop();
+    } else if (removedCurrent && _state.currentTrack != null) {
+      await playTrack(_state.currentTrack!);
+    }
   }
 
   void updateThemeColor(Color? color) {

@@ -162,4 +162,62 @@ void main() {
       expect(merged.map((t) => t.id).toList(), ['a', 'b', 'c']);
     });
   });
+
+  group('RepeatMode & removeRemoteTracks', () {
+    test(
+      'cycles off -> all -> one -> off and wraps queue on RepeatMode.all',
+      () {
+        final state = PlayerState();
+        state.setQueue([_track('1'), _track('2')], startIndex: 1);
+
+        expect(state.repeatMode, RepeatMode.off);
+        expect(state.playNext(), isFalse);
+
+        state.toggleRepeat();
+        expect(state.repeatMode, RepeatMode.all);
+        expect(state.playNext(), isTrue);
+        expect(state.currentIndex, 0);
+        expect(state.playPrevious(), isTrue);
+        expect(state.currentIndex, 1);
+
+        state.toggleRepeat();
+        expect(state.repeatMode, RepeatMode.one);
+        expect(state.isRepeatOne, isTrue);
+
+        state.toggleRepeat();
+        expect(state.repeatMode, RepeatMode.off);
+      },
+    );
+
+    test(
+      'removeRemoteTracks keeps local tracks and reports current removal',
+      () {
+        final remote = _track('r1');
+        final local = _track('l1').copyWith(isLocal: true);
+        final state = PlayerState();
+        state.setQueue([remote, local], startIndex: 0);
+
+        final removedCurrent = state.removeRemoteTracks();
+
+        expect(removedCurrent, isTrue);
+        expect(state.queue.map((t) => t.id).toList(), ['l1']);
+        expect(state.currentTrack?.id, 'l1');
+      },
+    );
+
+    test(
+      'filterLocalTracks matches title, artist, and album case-insensitively',
+      () {
+        final t1 = _track(
+          '1',
+        ).copyWith(title: 'Moonlight', artist: 'Debussy', album: 'Suite');
+        final t2 = _track(
+          '2',
+        ).copyWith(title: 'Nocturne', artist: 'Chopin', album: 'Opus 9');
+
+        expect(filterLocalTracks([t1, t2], 'debussy').map((t) => t.id), ['1']);
+        expect(filterLocalTracks([t1, t2], 'opus').map((t) => t.id), ['2']);
+      },
+    );
+  });
 }
