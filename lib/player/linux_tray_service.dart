@@ -232,9 +232,9 @@ class _TrayMenuObject extends DBusObject {
       return DBusMethodErrorResponse.unknownInterface();
     }
     return switch (name) {
-      'Version' => const DBusGetPropertyResponse(DBusUint32(3)),
-      'TextDirection' => const DBusGetPropertyResponse(DBusString('ltr')),
-      'Status' => const DBusGetPropertyResponse(DBusString('normal')),
+      'Version' => DBusGetPropertyResponse(DBusUint32(3)),
+      'TextDirection' => DBusGetPropertyResponse(DBusString('ltr')),
+      'Status' => DBusGetPropertyResponse(DBusString('normal')),
       _ => DBusMethodErrorResponse.unknownProperty(),
     };
   }
@@ -362,7 +362,7 @@ class _StatusNotifierItemObject extends DBusObject {
       'Status' => const DBusString('Active'),
       'IconName' => const DBusString('audio-x-generic'),
       'ItemIsMenu' => const DBusBoolean(false),
-      'Menu' => const DBusObjectPath(_menuPath),
+      'Menu' => DBusObjectPath(_menuPath),
       'WindowId' => const DBusInt32(0),
       _ => null,
     };
