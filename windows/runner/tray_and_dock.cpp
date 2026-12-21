@@ -196,15 +196,20 @@ void WindowsTrayIcon::ShowContextMenu() {
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
 
-  AppendMenuW(menu, MF_STRING, kCmdToggleWindow, L"Show / Hide Sonata");
+  const bool zh = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+  AppendMenuW(menu, MF_STRING, kCmdToggleWindow,
+              zh ? L"显示 / 隐藏 Sonata" : L"Show / Hide Sonata");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, kCmdPlayPause, playing_ ? L"Pause" : L"Play");
-  AppendMenuW(menu, MF_STRING, kCmdPrevious, L"Previous");
-  AppendMenuW(menu, MF_STRING, kCmdNext, L"Next");
+  AppendMenuW(menu, MF_STRING, kCmdPlayPause,
+              zh ? (playing_ ? L"暂停" : L"播放")
+                 : (playing_ ? L"Pause" : L"Play"));
+  AppendMenuW(menu, MF_STRING, kCmdPrevious, zh ? L"上一首" : L"Previous");
+  AppendMenuW(menu, MF_STRING, kCmdNext, zh ? L"下一首" : L"Next");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, kCmdToggleDock, L"Toggle Floating Dock");
+  AppendMenuW(menu, MF_STRING, kCmdToggleDock,
+              zh ? L"切换悬浮栏" : L"Toggle Floating Dock");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, kCmdQuit, L"Quit");
+  AppendMenuW(menu, MF_STRING, kCmdQuit, zh ? L"退出" : L"Quit");
 
   POINT pt{};
   GetCursorPos(&pt);
