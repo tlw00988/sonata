@@ -355,21 +355,19 @@ class _StatusNotifierItemObject extends DBusObject {
     if (interface != _sniInterface) {
       return DBusMethodErrorResponse.unknownInterface();
     }
-    return switch (name) {
-      'Category' => const DBusGetPropertyResponse(
-        DBusString('ApplicationStatus'),
-      ),
-      'Id' => const DBusGetPropertyResponse(DBusString('sonata')),
-      'Title' => DBusGetPropertyResponse(DBusString(_title)),
-      'Status' => const DBusGetPropertyResponse(DBusString('Active')),
-      'IconName' => const DBusGetPropertyResponse(
-        DBusString('audio-x-generic'),
-      ),
-      'ItemIsMenu' => const DBusGetPropertyResponse(DBusBoolean(false)),
-      'Menu' => const DBusGetPropertyResponse(DBusObjectPath(_menuPath)),
-      'WindowId' => const DBusGetPropertyResponse(DBusInt32(0)),
-      _ => DBusMethodErrorResponse.unknownProperty(),
+    final DBusValue? value = switch (name) {
+      'Category' => const DBusString('ApplicationStatus'),
+      'Id' => const DBusString('sonata'),
+      'Title' => DBusString(_title),
+      'Status' => const DBusString('Active'),
+      'IconName' => const DBusString('audio-x-generic'),
+      'ItemIsMenu' => const DBusBoolean(false),
+      'Menu' => const DBusObjectPath(_menuPath),
+      'WindowId' => const DBusInt32(0),
+      _ => null,
     };
+    if (value == null) return DBusMethodErrorResponse.unknownProperty();
+    return DBusGetPropertyResponse(value);
   }
 }
 
@@ -445,7 +443,7 @@ class LinuxTrayService {
     if (!_registered) return;
     _menuObject?.setPlaying(_state.isPlaying);
     final track = _state.currentTrack;
-    final title = track == null ? 'Sonata' : '${track.title} — ${track.artist}';
+    final title = track == null ? 'Sonata' : '${track.title} - ${track.artist}';
     _sniObject?.setTitle(title);
   }
 
