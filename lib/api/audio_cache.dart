@@ -43,7 +43,9 @@ class AudioCacheService {
     if (kIsWeb || trackId.isEmpty) return null;
     try {
       final dir = await _cacheDir();
-      final file = File('${dir.path}${Platform.pathSeparator}${_keyFor(trackId)}');
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}${_keyFor(trackId)}',
+      );
       if (!await file.exists()) return null;
       final len = await file.length();
       if (len <= 0) {
@@ -66,7 +68,8 @@ class AudioCacheService {
     File? partFile;
     try {
       final dir = await _cacheDir();
-      final targetPath = '${dir.path}${Platform.pathSeparator}${_keyFor(trackId)}';
+      final targetPath =
+          '${dir.path}${Platform.pathSeparator}${_keyFor(trackId)}';
       final targetFile = File(targetPath);
       if (await targetFile.exists() && await targetFile.length() > 0) return;
 
