@@ -467,6 +467,7 @@ class _PersistentMiniDock extends StatelessWidget {
     return Consumer<PlayerState>(
       builder: (context, playerState, _) {
         final track = playerState.currentTrack;
+        if (track == null) return const SizedBox.shrink();
         final colorScheme = Theme.of(context).colorScheme;
         final themeColor = playerState.themeColor ?? colorScheme.primary;
         return Padding(
@@ -494,10 +495,11 @@ class _PersistentMiniDock extends StatelessWidget {
               );
               context.read<PlayerController>().seek(pos);
             },
-            onFavoriteToggle: track != null
-                ? () => context.read<PlayerController>().toggleFavorite(track)
-                : null,
+            onFavoriteToggle: () =>
+                context.read<PlayerController>().toggleFavorite(track),
+            onTrackTap: onOpenPlayer,
             onPlaylistToggle: onOpenPlayer,
+            playlistIcon: Icons.keyboard_arrow_up_rounded,
           ),
         );
       },

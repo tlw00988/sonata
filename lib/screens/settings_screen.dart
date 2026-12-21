@@ -27,6 +27,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _isConnected = false;
   bool _isTesting = false;
+  bool _obscurePassword = true;
+  bool _obscureApiKey = true;
   String? _connectionError;
 
   final LocalFileRepository _localRepository = LocalFileRepository();
@@ -341,7 +343,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: loc.password,
               hint: loc.passwordHint,
               prefixIcon: Icons.lock,
-              obscureText: true,
+              obscureText: _obscurePassword,
+              onToggleObscure: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
             ),
             const SizedBox(height: 16),
 
@@ -350,6 +354,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               label: loc.apiKey,
               hint: loc.apiKeyHint,
               prefixIcon: Icons.vpn_key,
+              obscureText: _obscureApiKey,
+              onToggleObscure: () =>
+                  setState(() => _obscureApiKey = !_obscureApiKey),
             ),
             const SizedBox(height: 24),
 
@@ -640,6 +647,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String hint,
     required IconData prefixIcon,
     bool obscureText = false,
+    VoidCallback? onToggleObscure,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -665,6 +673,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
             ),
             prefixIcon: Icon(prefixIcon, color: colorScheme.onSurfaceVariant),
+            suffixIcon: onToggleObscure != null
+                ? IconButton(
+                    icon: Icon(
+                      obscureText
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: onToggleObscure,
+                  )
+                : null,
             filled: true,
             fillColor: colorScheme.surfaceContainerHighest,
             border: OutlineInputBorder(
