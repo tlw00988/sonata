@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   late AnimationController _floatController;
   late Animation<double> _floatAnimation;
   late AnimationController _glowController;
+  late AnimationController _orbitController;
   late Animation<double> _glowAnimation;
   late AnimationController _drawerController;
   late Animation<Offset> _drawerSlideAnimation;
@@ -115,6 +117,11 @@ class _PlayerScreenState extends State<PlayerScreen>
       CurvedAnimation(parent: _glowController, curve: Curves.easeInOut),
     );
 
+    _orbitController = AnimationController(
+      duration: const Duration(seconds: 22),
+      vsync: this,
+    );
+
     _drawerController = AnimationController(
       duration: const Duration(milliseconds: 320),
       vsync: this,
@@ -155,6 +162,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _narrowPageController.dispose();
     _floatController.dispose();
     _glowController.dispose();
+    _orbitController.dispose();
     _drawerController.dispose();
     _drawerCloseNode.dispose();
     _playlistToggleNode.dispose();
@@ -269,108 +277,197 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  Widget _buildOrb({
+    required double size,
+    required Color color,
+    required double alpha,
+    required Offset offset,
+    required double scale,
+  }) {
+    return Transform.translate(
+      offset: offset,
+      child: Transform.scale(
+        scale: scale,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              colors: [
+                color.withValues(alpha: alpha),
+                color.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAmbientBackground(
     PlayerState playerState,
     Color themeColor,
     Track? track,
   ) {
-    final coverProvider = track != null && track.coverArt.isNotEmpty
-        ? coverImageProvider(context, track.coverArt)
+    final isPlaying = playerState.isPlaying;
+    if (isPlaying && !_orbitController.isAnimating) {
+      _orbitController.repeat();
+    } else if (!isPlaying && _orbitController.isAnimating) {
+      _orbitController.stop(canceled: false);
+    }
+
+    final coverKey = track?.coverArt ?? '';
+    final coverProvider = coverKey.isNotEmpty
+        ? coverImageProvider(context, coverKey)
         : null;
 
+    final hsl = HSLColor.fromColor(themeColor);
+    final warmAccent = hsl
+        .withHue((hsl.hue + 28) % 360)
+        .withSaturation((hsl.saturation * 1.1).clamp(0.25, 0.85))
+        .toColor();
+    final coolAccent = hsl
+        .withHue((hsl.hue + 332) % 360)
+        .withSaturation((hsl.saturation * 1.05).clamp(0.25, 0.85))
+        .toColor();
+
     return Positioned.fill(
-      child: Stack(
-        children: [
-          // Static cover background (drawn once, outside the glow animation)
-          if (coverProvider != null)
+      child: ClipRect(
+        child: Stack(
+          children: [
+            // Base deep tint so empty covers never flash flat black.
             Positioned.fill(
-              child: Image(
-                image: coverProvider,
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                filterQuality: FilterQuality.low,
-                errorBuilder: (ctx, err, st) => const SizedBox(),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 600),
+                color: Color.lerp(Colors.black, themeColor, 0.14),
               ),
             ),
-          // Dark radial overlay
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  colors: [
-                    Colors.black.withValues(alpha: 0.65),
-                    Colors.black.withValues(alpha: 0.88),
-                  ],
+            // Blurred fluid cover background with smooth crossfade on track change.
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 650),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  child: coverProvider == null
+                      ? const SizedBox.expand(key: ValueKey('empty-cover'))
+                      : Transform.scale(
+                          key: ValueKey(coverKey),
+                          scale: 1.18,
+                          child: ImageFiltered(
+                            imageFilter: ImageFilter.blur(
+                              sigmaX: 48,
+                              sigmaY: 48,
+                            ),
+                            child: Image(
+                              image: coverProvider,
+                              fit: BoxFit.cover,
+                              alignment: Alignment.center,
+                              filterQuality: FilterQuality.low,
+                              errorBuilder: (ctx, err, st) => const SizedBox(),
+                            ),
+                          ),
+                        ),
                 ),
               ),
             ),
-          ),
-          // Only the dynamic orbs rebuild on each animation frame
-          AnimatedBuilder(
-            animation: _glowAnimation,
-            builder: (context, _) {
-              return Stack(
-                children: [
-                  Positioned(
-                    top: -160,
-                    left: -160,
-                    child: Container(
-                      width: 680,
-                      height: 680,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            themeColor.withValues(
-                              alpha: 0.42 * _glowAnimation.value,
-                            ),
-                            themeColor.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
+            // Lighter translucent wash so the blurred cover colors breathe through.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    radius: 1.15,
+                    colors: [
+                      Colors.black.withValues(alpha: isPlaying ? 0.36 : 0.48),
+                      Colors.black.withValues(alpha: isPlaying ? 0.62 : 0.72),
+                    ],
                   ),
-                  Positioned(
-                    bottom: -160,
-                    right: -160,
-                    child: Container(
-                      width: 680,
-                      height: 680,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            themeColor.withValues(
-                              alpha: 0.34 * _glowAnimation.value,
-                            ),
-                            themeColor.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          // Vignette overlay
-          Positioned.fill(
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black,
-                    Colors.black.withValues(alpha: 0.3),
-                    Colors.black.withValues(alpha: 0.6),
-                  ],
-                  stops: const [0.0, 0.4, 1.0],
                 ),
               ),
             ),
-          ),
-        ],
+            // Drifting orbital glow orbs breathing gently with playback state.
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _glowAnimation,
+                    _orbitController,
+                  ]),
+                  builder: (context, _) {
+                    final angle = _orbitController.value * 2 * math.pi;
+                    final glow = isPlaying ? _glowAnimation.value : 0.5;
+                    final breathe = isPlaying ? (0.94 + 0.1 * glow) : 0.9;
+                    final size = MediaQuery.sizeOf(context);
+                    final rx = (size.width * 0.14).clamp(60.0, 180.0);
+                    final ry = (size.height * 0.12).clamp(48.0, 140.0);
+
+                    return Stack(
+                      children: [
+                        Align(
+                          alignment: Alignment.topLeft,
+                          child: _buildOrb(
+                            size: 640,
+                            color: themeColor,
+                            alpha: 0.44 * glow,
+                            offset: Offset(
+                              -140 + math.cos(angle) * rx,
+                              -140 + math.sin(angle) * ry,
+                            ),
+                            scale: breathe,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.bottomRight,
+                          child: _buildOrb(
+                            size: 660,
+                            color: warmAccent,
+                            alpha: 0.34 * glow,
+                            offset: Offset(
+                              140 + math.cos(angle + math.pi * 0.75) * rx,
+                              120 + math.sin(angle + math.pi * 0.75) * ry,
+                            ),
+                            scale: 1.0 + (breathe - 0.9) * 0.8,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.center,
+                          child: _buildOrb(
+                            size: 560,
+                            color: coolAccent,
+                            alpha: 0.24 * glow,
+                            offset: Offset(
+                              math.sin(angle + math.pi * 1.4) * rx * 0.9,
+                              math.cos(angle + math.pi * 1.4) * ry * 0.8,
+                            ),
+                            scale: breathe * 0.96,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            // Subtle top/bottom vignette keeping header & fused dock legible.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.56),
+                      Colors.black.withValues(alpha: 0.16),
+                      Colors.black.withValues(alpha: 0.56),
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
