@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' as mk;
+import 'linux_layer_dock.dart';
 import 'mpris_service.dart';
 import 'player_state.dart';
 import '../models/models.dart';
@@ -16,6 +17,7 @@ class PlayerController extends ChangeNotifier {
 
   MusicRepository? _repository;
   MprisService? _mpris;
+  LinuxLayerDockService? _layerDock;
   StreamSubscription? _mediaItemSub;
 
   /// 封面取色结果缓存，key 是已经解析好的封面地址。
@@ -41,6 +43,7 @@ class PlayerController extends ChangeNotifier {
     _setupListeners();
     _bindAudioHandler();
     _startMpris();
+    _startLayerDock();
   }
 
   void _startMpris() {
@@ -66,6 +69,29 @@ class PlayerController extends ChangeNotifier {
       }
     });
     unawaited(mpris.start());
+  }
+
+  void _startLayerDock() {
+    if (kIsWeb || !Platform.isLinux) return;
+    final dock = LinuxLayerDockService(
+      state: _state,
+      onPlayPause: () => _state.isPlaying ? pause() : play(),
+      onNext: playNext,
+      onPrevious: playPrevious,
+      onSeek: seek,
+    );
+    _layerDock = dock;
+    dock.start();
+  }
+
+  bool get isLayerDockVisible => _layerDock?.isVisible ?? false;
+
+  Future<bool> toggleLayerDock() async {
+    final dock = _layerDock;
+    if (dock == null) return false;
+    final visible = await dock.toggle();
+    notifyListeners();
+    return visible;
   }
 
   void _bindAudioHandler() {
@@ -471,6 +497,10 @@ class PlayerController extends ChangeNotifier {
     _subscriptions.clear();
     _mediaItemSub?.cancel();
     _mediaItemSub = null;
+    if (_layerDock != null) {
+      _layerDock!.dispose();
+      _layerDock = null;
+    }
     if (_mpris != null) {
       unawaited(_mpris!.dispose());
       _mpris = null;
