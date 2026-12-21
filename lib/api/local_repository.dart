@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,6 +48,10 @@ class LocalFileRepository {
   /// Preference key holding the folders walked by [scanForAudioFiles].
   static const String localDirsPrefKey = 'local_music_dirs';
 
+  /// Incremented whenever [saveScanDirectories] persists a new folder list
+  /// so mounted screens (e.g. Settings inside IndexedStack) stay in sync.
+  static final scanDirectoriesVersion = ValueNotifier<int>(0);
+
   Future<List<Track>> scanForAudioFiles() async {
     final tracks = <Track>[];
 
@@ -81,6 +86,7 @@ class LocalFileRepository {
     final normalized = normalizeDirList(dirs);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(localDirsPrefKey, normalized);
+    scanDirectoriesVersion.value++;
     return normalized;
   }
 

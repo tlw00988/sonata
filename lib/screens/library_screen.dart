@@ -231,8 +231,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     // Remember the folder so the next "scan local folders" (and the list in
     // Settings) includes it instead of silently dropping the pick.
     final known = await _localRepository.getScanDirectories();
-    if (!known.contains(dirPath)) {
-      await _localRepository.saveScanDirectories([...known, dirPath]);
+    final updated = LocalFileRepository.normalizeDirList([...known, dirPath]);
+    if (updated.length != known.length) {
+      await _localRepository.saveScanDirectories(updated);
     }
 
     if (!mounted) return;
