@@ -56,6 +56,24 @@ class LinuxLayerDockService {
   String _lastTrackId = '';
   bool _lastPlaying = false;
   String _lastLyricLine = '';
+  String? _lastAccentHex;
+  bool _lastIsDark = true;
+
+  static Color? _systemAccent;
+  static bool _systemIsDark = true;
+  static LinuxLayerDockService? _activeInstance;
+
+  /// Updates the fallback system accent color and dark/light mode from
+  /// `DynamicColorBuilder` without eagerly instantiating `PlayerController`.
+  static void updateSystemTheme({required Color accent, required bool isDark}) {
+    if (_systemAccent == accent && _systemIsDark == isDark) return;
+    _systemAccent = accent;
+    _systemIsDark = isDark;
+    final instance = _activeInstance;
+    if (instance != null && instance._visible) {
+      instance._pushState(force: true);
+    }
+  }
 
   LinuxLayerDockService({
     required this._state,
@@ -68,13 +86,15 @@ class LinuxLayerDockService {
   bool get isVisible => _visible;
 
   void start() {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     _channel.setMethodCallHandler(_handleNativeCall);
     _state.addListener(_onStateChanged);
+    _activeInstance = this;
   }
 
   void dispose() {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
+    if (_activeInstance == this) _activeInstance = null;
     _state.removeListener(_onStateChanged);
     _channel.setMethodCallHandler(null);
   }
@@ -94,7 +114,7 @@ class LinuxLayerDockService {
   }
 
   Future<void> show() async {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     try {
       await _channel.invokeMethod<void>('show');
       _visible = true;
@@ -105,7 +125,7 @@ class LinuxLayerDockService {
   }
 
   Future<void> hide() async {
-    if (kIsWeb || !Platform.isLinux) return;
+    if (kIsWeb || (!Platform.isLinux && !Platform.isWindows)) return;
     try {
       await _channel.invokeMethod<void>('hide');
       _visible = false;
@@ -145,12 +165,20 @@ class LinuxLayerDockService {
     final lyricLine = currentSyncedLyricLine(_state.lyrics, _state.position);
     final now = DateTime.now();
 
+    final color = _state.themeColor ?? _systemAccent;
+    final isDark = _systemIsDark;
+    final accentHex = color == null
+        ? null
+        : '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
     final importantChange =
         force ||
         trackId != _lastTrackId ||
         playing != _lastPlaying ||
         lyricLine != _lastLyricLine ||
-        _state.lyrics != _lastLyrics;
+        _state.lyrics != _lastLyrics ||
+        accentHex != _lastAccentHex ||
+        isDark != _lastIsDark;
 
     if (!importantChange &&
         _lastPushAt != null &&
@@ -163,11 +191,8 @@ class LinuxLayerDockService {
     _lastPlaying = playing;
     _lastLyrics = _state.lyrics;
     _lastLyricLine = lyricLine;
-
-    final color = _state.themeColor;
-    final accentHex = color == null
-        ? null
-        : '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    _lastAccentHex = accentHex;
+    _lastIsDark = isDark;
 
     _channel.invokeMethod<void>('updateState', {
       'title': track?.title ?? 'Sonata',
@@ -178,6 +203,7 @@ class LinuxLayerDockService {
       'durationMs': _state.duration.inMilliseconds,
       'positionMs': _state.position.inMilliseconds,
       'accentColor': ?accentHex,
+      'isDark': isDark,
     });
   }
 }

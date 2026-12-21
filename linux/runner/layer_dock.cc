@@ -86,6 +86,7 @@ struct _LayerDock {
   gint64 duration_ms;
   gint64 position_ms;
   ColorRGB accent;
+  gboolean is_dark;
 
   // Pointer interaction state.
   HoverTarget hover;
@@ -131,8 +132,12 @@ static HoverTarget HitTest(double x, double y, double* out_progress) {
   return HoverTarget::kNone;
 }
 
-static void DrawIconPrev(cairo_t* cr, double cx, double cy) {
-  cairo_set_source_rgba(cr, 0.96, 0.96, 0.98, 0.95);
+static void DrawIconPrev(cairo_t* cr, double cx, double cy, gboolean is_dark) {
+  if (is_dark) {
+    cairo_set_source_rgba(cr, 0.96, 0.96, 0.98, 0.95);
+  } else {
+    cairo_set_source_rgba(cr, 0.12, 0.13, 0.18, 0.88);
+  }
   cairo_rectangle(cr, cx - 6.0, cy - 5.5, 2.0, 11.0);
   cairo_fill(cr);
 
@@ -143,8 +148,12 @@ static void DrawIconPrev(cairo_t* cr, double cx, double cy) {
   cairo_fill(cr);
 }
 
-static void DrawIconNext(cairo_t* cr, double cx, double cy) {
-  cairo_set_source_rgba(cr, 0.96, 0.96, 0.98, 0.95);
+static void DrawIconNext(cairo_t* cr, double cx, double cy, gboolean is_dark) {
+  if (is_dark) {
+    cairo_set_source_rgba(cr, 0.96, 0.96, 0.98, 0.95);
+  } else {
+    cairo_set_source_rgba(cr, 0.12, 0.13, 0.18, 0.88);
+  }
   cairo_move_to(cr, cx + 3.5, cy);
   cairo_line_to(cr, cx - 5.5, cy - 5.5);
   cairo_line_to(cr, cx - 5.5, cy + 5.5);
@@ -186,11 +195,17 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
   cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.34);
   cairo_fill(cr);
 
-  // Pill base background (dark translucent tinted slightly by accent).
+  // Pill base background tinted subtly by accent in dark or light mode.
   RoundedRectPath(cr, kPadX, kPadY, kPillWidth, kPillHeight, kPillRadius);
-  cairo_set_source_rgba(cr, 0.08 + dock->accent.r * 0.06,
-                        0.08 + dock->accent.g * 0.06,
-                        0.10 + dock->accent.b * 0.08, 0.90);
+  if (dock->is_dark) {
+    cairo_set_source_rgba(cr, 0.08 + dock->accent.r * 0.06,
+                          0.08 + dock->accent.g * 0.06,
+                          0.10 + dock->accent.b * 0.08, 0.90);
+  } else {
+    cairo_set_source_rgba(cr, 0.94 + dock->accent.r * 0.04,
+                          0.94 + dock->accent.g * 0.04,
+                          0.95 + dock->accent.b * 0.04, 0.94);
+  }
   cairo_fill_preserve(cr);
 
   // Fused progress fill clipped to pill shape.
@@ -220,7 +235,11 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
   RoundedRectPath(cr, kPadX + 0.5, kPadY + 0.5, kPillWidth - 1.0,
                   kPillHeight - 1.0, kPillRadius - 0.5);
   cairo_set_line_width(cr, 1.0);
-  cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.16);
+  if (dock->is_dark) {
+    cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.16);
+  } else {
+    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.12);
+  }
   cairo_stroke(cr);
 
   // Text region on left (stops before Previous button).
@@ -252,7 +271,11 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
   pango_layout_set_ellipsize(primary_layout, PANGO_ELLIPSIZE_END);
   pango_layout_set_single_paragraph_mode(primary_layout, TRUE);
 
-  cairo_set_source_rgba(cr, 0.98, 0.98, 1.0, 0.96);
+  if (dock->is_dark) {
+    cairo_set_source_rgba(cr, 0.98, 0.98, 1.0, 0.96);
+  } else {
+    cairo_set_source_rgba(cr, 0.10, 0.11, 0.15, 0.95);
+  }
   cairo_move_to(cr, text_x,
                 secondary_text != nullptr ? kPadY + 11.0 : kPadY + 19.0);
   pango_cairo_show_layout(cr, primary_layout);
@@ -282,7 +305,11 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
     pango_layout_set_ellipsize(sub_layout, PANGO_ELLIPSIZE_END);
     pango_layout_set_single_paragraph_mode(sub_layout, TRUE);
 
-    cairo_set_source_rgba(cr, 0.85, 0.87, 0.92, 0.72);
+    if (dock->is_dark) {
+      cairo_set_source_rgba(cr, 0.85, 0.87, 0.92, 0.72);
+    } else {
+      cairo_set_source_rgba(cr, 0.28, 0.31, 0.38, 0.78);
+    }
     cairo_move_to(cr, text_x, kPadY + 31.0);
     pango_cairo_show_layout(cr, sub_layout);
     pango_font_description_free(sub_font);
@@ -302,19 +329,23 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
                               dock->accent.b,
                               dock->hover == targets[i] ? 0.92 : 0.78);
       } else {
-        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.14);
+        if (dock->is_dark) {
+          cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.14);
+        } else {
+          cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.08);
+        }
       }
       cairo_fill(cr);
     }
   }
 
-  DrawIconPrev(cr, GetButtonCenterX(2), cy);
+  DrawIconPrev(cr, GetButtonCenterX(2), cy, dock->is_dark);
   if (dock->playing) {
     DrawIconPause(cr, GetButtonCenterX(1), cy);
   } else {
     DrawIconPlay(cr, GetButtonCenterX(1), cy);
   }
-  DrawIconNext(cr, GetButtonCenterX(0), cy);
+  DrawIconNext(cr, GetButtonCenterX(0), cy, dock->is_dark);
 
   return TRUE;
 }
@@ -519,6 +550,11 @@ static void UpdateState(LayerDock* dock, FlValue* args) {
         ParseHexColor(fl_value_get_string(v_accent), dock->accent);
   }
 
+  FlValue* v_dark = fl_value_lookup_string(args, "isDark");
+  if (v_dark != nullptr && fl_value_get_type(v_dark) == FL_VALUE_TYPE_BOOL) {
+    dock->is_dark = fl_value_get_bool(v_dark);
+  }
+
   if (dock->canvas != nullptr && dock->visible) {
     gtk_widget_queue_draw(dock->canvas);
   }
@@ -566,7 +602,8 @@ static void MethodCallHandler(FlMethodChannel* /*channel*/,
 
 LayerDock* layer_dock_new(FlBinaryMessenger* messenger) {
   LayerDock* dock = g_new0(LayerDock, 1);
-  dock->accent = {0.55, 0.45, 0.96};  // Default soft violet accent.
+  dock->accent = {0.55, 0.45, 0.96};  // Fallback until Dart pushes system accent.
+  dock->is_dark = TRUE;
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   dock->channel = fl_method_channel_new(
       messenger, "io.github.tlw00988.sonata/layer_dock", FL_METHOD_CODEC(codec));

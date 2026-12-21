@@ -438,7 +438,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               onTap: playerState.toggleRepeat,
             ),
           ],
-          if (!kIsWeb && Platform.isLinux) ...[
+          if (!kIsWeb && (Platform.isLinux || Platform.isWindows)) ...[
             const SizedBox(width: 8),
             _HeaderIconButton(
               icon: Icons.picture_in_picture_alt_rounded,
