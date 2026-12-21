@@ -224,10 +224,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           'Audio storage permission is required to scan local files.',
         ),
         action: status.isPermanentlyDenied
-            ? SnackBarAction(
-                label: 'Settings',
-                onPressed: openAppSettings,
-              )
+            ? SnackBarAction(label: 'Settings', onPressed: openAppSettings)
             : null,
       ),
     );
@@ -594,7 +591,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           ? _buildEmptyState(
               icon: Icons.folder_outlined,
               title: loc.noLocalFiles,
-              subtitle: _isScanningLocal ? loc.scanning : (_error ?? loc.scanLocalHint),
+              subtitle: _isScanningLocal
+                  ? loc.scanning
+                  : (_error ?? loc.scanLocalHint),
               actionLabel: _isScanningLocal ? null : loc.scanDefaultFolders,
               onAction: _isScanningLocal ? null : _scanLocalFiles,
               secondActionLabel: _isScanningLocal ? null : loc.pickFolder,
