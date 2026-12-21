@@ -221,6 +221,10 @@ class _SonataAppState extends State<SonataApp> {
             // stuck on the static scheme and they never pick up the colour
             // of the track being played.
             builder: (context, child) {
+              final uiIsZh =
+                  Localizations.localeOf(context).languageCode == 'zh';
+              LinuxTrayService.updateIsZh(uiIsZh);
+              WindowsTrayService.updateIsZh(uiIsZh);
               final framedChild = LinuxWindowFrame(
                 child: child ?? const SizedBox.shrink(),
               );

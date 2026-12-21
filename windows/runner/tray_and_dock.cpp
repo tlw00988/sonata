@@ -196,7 +196,7 @@ void WindowsTrayIcon::ShowContextMenu() {
   HMENU menu = CreatePopupMenu();
   if (!menu) return;
 
-  const bool zh = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+  const bool zh = has_ui_locale_ ? is_zh_ : (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE);
   AppendMenuW(menu, MF_STRING, kCmdToggleWindow,
               zh ? L"显示 / 隐藏 Sonata" : L"Show / Hide Sonata");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
