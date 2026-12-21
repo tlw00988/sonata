@@ -98,8 +98,8 @@ struct _LayerDock {
   gboolean has_custom_pos;
   double pos_x;
   double pos_y;
-  double move_start_x;
-  double move_start_y;
+  double drag_offset_x;
+  double drag_offset_y;
   int monitor_w;
   int monitor_h;
 };
@@ -204,6 +204,13 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
   cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
   cairo_paint(cr);
   cairo_restore(cr);
+
+#ifdef HAVE_GTK_LAYER_SHELL
+  if (dock->moving_window && dock->is_layer_shell) {
+    cairo_save(cr);
+    cairo_translate(cr, dock->pos_x, dock->pos_y);
+  }
+#endif
 
   // Soft outer shadow.
   RoundedRectPath(cr, kPadX, kPadY + 2.0, kPillWidth, kPillHeight, kPillRadius);
@@ -382,6 +389,12 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
   }
   DrawIconNext(cr, GetButtonCenterX(0), cy, dock->is_dark);
 
+#ifdef HAVE_GTK_LAYER_SHELL
+  if (dock->moving_window && dock->is_layer_shell) {
+    cairo_restore(cr);
+  }
+#endif
+
   return TRUE;
 }
 
@@ -391,22 +404,21 @@ static gboolean OnMotionNotify(GtkWidget* widget, GdkEventMotion* event,
 
 #ifdef HAVE_GTK_LAYER_SHELL
   if (dock->moving_window && dock->is_layer_shell) {
-    const double dx = event->x - dock->move_start_x;
-    const double dy = event->y - dock->move_start_y;
-    double next_x = dock->pos_x + dx;
-    double next_y = dock->pos_y + dy;
-    const double max_x = fmax(0.0, static_cast<double>(dock->monitor_w - kWindowWidth));
-    const double max_y = fmax(0.0, static_cast<double>(dock->monitor_h - kWindowHeight));
+    // Fullscreen transparent surface stays stationary while dragging, so
+    // event->x/y are exact monitor coordinates with zero feedback loop.
+    double next_x = event->x - dock->drag_offset_x;
+    double next_y = event->y - dock->drag_offset_y;
+    const double max_x =
+        fmax(0.0, static_cast<double>(dock->monitor_w - kWindowWidth));
+    const double max_y =
+        fmax(0.0, static_cast<double>(dock->monitor_h - kWindowHeight));
     if (next_x < 0.0) next_x = 0.0;
     if (next_x > max_x) next_x = max_x;
     if (next_y < 0.0) next_y = 0.0;
     if (next_y > max_y) next_y = max_y;
     dock->pos_x = next_x;
     dock->pos_y = next_y;
-    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT,
-                         static_cast<int>(next_x));
-    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP,
-                         static_cast<int>(next_y));
+    gtk_widget_queue_draw(widget);
     return TRUE;
   }
 #endif
@@ -468,19 +480,27 @@ static gboolean OnButtonPress(GtkWidget* widget, GdkEventButton* event,
       dock->monitor_h = geo.height;
       if (!dock->has_custom_pos) {
         dock->pos_x = fmax(0.0, (geo.width - kWindowWidth) / 2.0);
-        dock->pos_y = fmax(0.0, static_cast<double>(geo.height - kWindowHeight - 24));
+        dock->pos_y =
+            fmax(0.0, static_cast<double>(geo.height - kWindowHeight - 24));
         dock->has_custom_pos = TRUE;
-        gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_BOTTOM, FALSE);
-        gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
-        gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_TOP, TRUE);
-        gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT,
-                             static_cast<int>(dock->pos_x));
-        gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP,
-                             static_cast<int>(dock->pos_y));
       }
+      dock->drag_offset_x = event->x;
+      dock->drag_offset_y = event->y;
       dock->moving_window = TRUE;
-      dock->move_start_x = event->x;
-      dock->move_start_y = event->y;
+
+      // Expand to a stationary fullscreen transparent layer surface while
+      // dragging so Wayland delivers exact monitor-space pointer coordinates
+      // and the pill tracks the cursor 1:1 with zero drift or oscillation.
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_TOP, TRUE);
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_BOTTOM, TRUE);
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_RIGHT, TRUE);
+      gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP, 0);
+      gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_BOTTOM, 0);
+      gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT, 0);
+      gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_RIGHT, 0);
+      gtk_widget_set_size_request(GTK_WIDGET(dock->window), geo.width,
+                                  geo.height);
       gtk_widget_queue_draw(widget);
       return TRUE;
     }
@@ -512,6 +532,34 @@ static gboolean OnButtonRelease(GtkWidget* widget, GdkEventButton* event,
   LayerDock* dock = static_cast<LayerDock*>(user_data);
   if (dock->moving_window) {
     dock->moving_window = FALSE;
+#ifdef HAVE_GTK_LAYER_SHELL
+    if (dock->is_layer_shell) {
+      double final_x = event->x - dock->drag_offset_x;
+      double final_y = event->y - dock->drag_offset_y;
+      const double max_x =
+          fmax(0.0, static_cast<double>(dock->monitor_w - kWindowWidth));
+      const double max_y =
+          fmax(0.0, static_cast<double>(dock->monitor_h - kWindowHeight));
+      if (final_x < 0.0) final_x = 0.0;
+      if (final_x > max_x) final_x = max_x;
+      if (final_y < 0.0) final_y = 0.0;
+      if (final_y > max_y) final_y = max_y;
+      dock->pos_x = final_x;
+      dock->pos_y = final_y;
+
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_BOTTOM, FALSE);
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_RIGHT, FALSE);
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
+      gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_TOP, TRUE);
+      gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT,
+                           static_cast<int>(lround(final_x)));
+      gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP,
+                           static_cast<int>(lround(final_y)));
+      gtk_widget_set_size_request(GTK_WIDGET(dock->window), kWindowWidth,
+                                  kWindowHeight);
+      gtk_window_resize(dock->window, kWindowWidth, kWindowHeight);
+    }
+#endif
     gtk_widget_queue_draw(widget);
     return TRUE;
   }
