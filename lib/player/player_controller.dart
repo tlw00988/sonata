@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'linux_layer_dock.dart';
+import 'linux_tray_service.dart';
 import 'mpris_service.dart';
 import 'player_state.dart';
 import '../models/models.dart';
@@ -18,6 +19,7 @@ class PlayerController extends ChangeNotifier {
   MusicRepository? _repository;
   MprisService? _mpris;
   LinuxLayerDockService? _layerDock;
+  LinuxTrayService? _trayService;
   StreamSubscription? _mediaItemSub;
 
   /// 封面取色结果缓存，key 是已经解析好的封面地址。
@@ -44,6 +46,7 @@ class PlayerController extends ChangeNotifier {
     _bindAudioHandler();
     _startMpris();
     _startLayerDock();
+    _startTray();
   }
 
   void _startMpris() {
@@ -92,6 +95,19 @@ class PlayerController extends ChangeNotifier {
     final visible = await dock.toggle();
     notifyListeners();
     return visible;
+  }
+
+  void _startTray() {
+    if (kIsWeb || !Platform.isLinux) return;
+    final tray = LinuxTrayService(
+      state: _state,
+      onPlayPause: () => _state.isPlaying ? pause() : play(),
+      onNext: playNext,
+      onPrevious: playPrevious,
+      onToggleDock: toggleLayerDock,
+    );
+    _trayService = tray;
+    unawaited(tray.start());
   }
 
   void _bindAudioHandler() {
@@ -497,6 +513,10 @@ class PlayerController extends ChangeNotifier {
     _subscriptions.clear();
     _mediaItemSub?.cancel();
     _mediaItemSub = null;
+    if (_trayService != null) {
+      unawaited(_trayService!.dispose());
+      _trayService = null;
+    }
     if (_layerDock != null) {
       _layerDock!.dispose();
       _layerDock = null;

@@ -110,6 +110,30 @@ class LinuxWindowChannel {
       return '';
     }
   }
+
+  static Future<void> setHideOnClose(bool enabled) async {
+    try {
+      await _channel.invokeMethod<void>('setHideOnClose', enabled);
+    } on MissingPluginException {
+      // No-op in tests or non-Linux platforms.
+    }
+  }
+
+  static Future<void> toggleWindow() async {
+    try {
+      await _channel.invokeMethod<void>('toggleWindow');
+    } on MissingPluginException {
+      // No-op in tests or non-Linux platforms.
+    }
+  }
+
+  static Future<void> quitApp() async {
+    try {
+      await _channel.invokeMethod<void>('quitApp');
+    } on MissingPluginException {
+      // No-op in tests or non-Linux platforms.
+    }
+  }
 }
 
 /// Wraps the app with a custom Flutter titlebar on Linux floating desktops,
