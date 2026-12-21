@@ -17,6 +17,8 @@ class FusedControlDock extends StatefulWidget {
   final bool showTranslations;
   final VoidCallback? onFavoriteToggle;
   final VoidCallback? onPlaylistToggle;
+  final VoidCallback? onTrackTap;
+  final IconData? playlistIcon;
   final VoidCallback? onToggleTranslations;
 
   /// 队列按钮的焦点节点：播放页用它把焦点从关闭的抽屉还回来。
@@ -39,6 +41,8 @@ class FusedControlDock extends StatefulWidget {
     this.showTranslations = true,
     this.onFavoriteToggle,
     this.onPlaylistToggle,
+    this.onTrackTap,
+    this.playlistIcon,
     this.onToggleTranslations,
     this.playlistToggleFocusNode,
     this.playFocusNode,
@@ -144,7 +148,9 @@ class _FusedControlDockState extends State<FusedControlDock> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isLight = theme.brightness == Brightness.light;
     final loc = AppLocalizations.of(context)!;
     final accent = widget.themeColor ?? colorScheme.primary;
     final hasDuration = widget.playerState.duration.inMilliseconds > 0;
@@ -192,9 +198,9 @@ class _FusedControlDockState extends State<FusedControlDock> {
           decoration: BoxDecoration(
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.4),
-                blurRadius: 30,
-                offset: const Offset(0, -5),
+                color: Colors.black.withValues(alpha: isLight ? 0.18 : 0.4),
+                blurRadius: isLight ? 20 : 30,
+                offset: const Offset(0, -4),
               ),
             ],
           ),
@@ -219,7 +225,9 @@ class _FusedControlDockState extends State<FusedControlDock> {
                       onHorizontalDragCancel: _handleDragCancel,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: _dockSurface.withValues(alpha: 0.88),
+                          color: _dockSurface.withValues(
+                            alpha: isLight ? 0.94 : 0.88,
+                          ),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: ClipRRect(
@@ -281,6 +289,8 @@ class _FusedControlDockState extends State<FusedControlDock> {
                           border: Border.all(
                             color: isDragging
                                 ? accent.withValues(alpha: 0.6)
+                                : isLight
+                                ? colorScheme.outlineVariant
                                 : Colors.white.withValues(alpha: 0.12),
                             width: isDragging ? 1.0 : 0.5,
                           ),
@@ -409,86 +419,96 @@ class _FusedControlDockState extends State<FusedControlDock> {
     final pillFg = pillIsDark ? Colors.white : const Color(0xFF111827);
     final pillSubFg = pillFg.withValues(alpha: 0.78);
 
-    return IgnorePointer(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: accent.withValues(alpha: 0.3), width: 0.5),
-          boxShadow: [
-            BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 8),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (coverProvider != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image(
-                  image: coverProvider,
-                  width: 30,
-                  height: 30,
-                  fit: BoxFit.cover,
-                  errorBuilder: (ctx, err, st) => Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Icon(
-                      Icons.music_note,
-                      color: Colors.white54,
-                      size: 16,
-                    ),
-                  ),
-                ),
-              )
-            else
-              Container(
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.3), width: 0.5),
+        boxShadow: [
+          BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 8),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (coverProvider != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image(
+                image: coverProvider,
                 width: 30,
                 height: 30,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Icon(
-                  Icons.music_note,
-                  color: Colors.white54,
-                  size: 16,
+                fit: BoxFit.cover,
+                errorBuilder: (ctx, err, st) => Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Icon(
+                    Icons.music_note,
+                    color: Colors.white54,
+                    size: 16,
+                  ),
                 ),
               ),
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.track?.title ?? loc.noTrack,
-                    style: TextStyle(
-                      color: pillFg,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    widget.track?.artist ?? '',
-                    style: TextStyle(color: pillSubFg, fontSize: 9),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+            )
+          else
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Icon(
+                Icons.music_note,
+                color: Colors.white54,
+                size: 16,
               ),
             ),
-          ],
-        ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.track?.title ?? loc.noTrack,
+                  style: TextStyle(
+                    color: pillFg,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  widget.track?.artist ?? '',
+                  style: TextStyle(color: pillSubFg, fontSize: 9),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (widget.onTrackTap == null) {
+      return IgnorePointer(child: badge);
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTrackTap,
+        child: badge,
       ),
     );
   }
@@ -693,8 +713,8 @@ class _FusedControlDockState extends State<FusedControlDock> {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    const Icon(
-                      Icons.queue_music_rounded,
+                    Icon(
+                      widget.playlistIcon ?? Icons.queue_music_rounded,
                       size: 16,
                       color: Colors.white54,
                     ),
