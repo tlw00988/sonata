@@ -28,6 +28,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   late Animation<Offset> _bottomSheetSlideAnimation;
   late Animation<double> _backdropOpacityAnimation;
   bool _showTranslations = true;
+  bool _layerDockVisible = false;
 
   /// 队列抽屉是否展开。遥控器返回键要先关抽屉、再走系统返回，所以这个
   /// 状态必须是普通的字段，PopScope 的 canPop 才能在正确的时机读到。
@@ -441,11 +442,15 @@ class _PlayerScreenState extends State<PlayerScreen>
             const SizedBox(width: 8),
             _HeaderIconButton(
               icon: Icons.picture_in_picture_alt_rounded,
-              active: context.select<PlayerController, bool>(
-                (c) => c.isLayerDockVisible,
-              ),
+              active: _layerDockVisible,
               activeColor: themeColor,
-              onTap: () => context.read<PlayerController>().toggleLayerDock(),
+              onTap: () async {
+                final visible = await context
+                    .read<PlayerController>()
+                    .toggleLayerDock();
+                if (!mounted) return;
+                setState(() => _layerDockVisible = visible);
+              },
             ),
           ],
           const SizedBox(width: 8),
