@@ -35,6 +35,7 @@ constexpr int kBottomMargin = 18;
 constexpr float kControlsRightPad = 14.0f;
 constexpr float kBtnSize = 30.0f;
 constexpr float kBtnGap = 4.0f;
+constexpr int kGripWidth = 26;
 
 std::wstring FormatMs(int64_t ms) {
   if (ms < 0) ms = 0;
@@ -257,6 +258,11 @@ bool WindowsFloatingDock::EnsureWindow() {
 
 void WindowsFloatingDock::PositionBottomCenter() {
   if (!hwnd_) return;
+  if (has_custom_pos_) {
+    SetWindowPos(hwnd_, HWND_TOPMOST, pos_x_, pos_y_, kWinWidth, kWinHeight,
+                 SWP_NOACTIVATE);
+    return;
+  }
   RECT work{};
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
   const int x = work.left + ((work.right - work.left) - kWinWidth) / 2;
@@ -319,6 +325,10 @@ WindowsFloatingDock::HoverTarget WindowsFloatingDock::HitTest(
       return HoverTarget::kPlayPause;
     }
     if (x >= prev_left && x <= prev_left + kBtnSize) return HoverTarget::kPrev;
+  }
+
+  if (x >= kPadX && x <= kPadX + kGripWidth) {
+    return HoverTarget::kGrip;
   }
 
   if (out_progress) {
@@ -447,8 +457,25 @@ void WindowsFloatingDock::Render() {
     DrawButtonIcon(g, play_cx, btn_cy, state_.playing ? 2 : 1, icon_color);
     DrawButtonIcon(g, next_cx, btn_cy, 3, icon_color);
 
+    // Left-side 6-dot drag grip handle.
+    {
+      const float gcx = static_cast<float>(kPadX + 12);
+      const float gcy = static_cast<float>(kPadY) + kPillHeight / 2.0f;
+      const BYTE alpha =
+          (hover_ == HoverTarget::kGrip || moving_) ? 210 : 92;
+      Gdiplus::SolidBrush grip_brush(
+          state_.is_dark ? Gdiplus::Color(alpha, 255, 255, 255)
+                         : Gdiplus::Color(alpha, 28, 30, 42));
+      for (int col = 0; col < 2; ++col) {
+        for (int row = -1; row <= 1; ++row) {
+          g.FillEllipse(&grip_brush, gcx + col * 5.0f - 1.3f,
+                        gcy + row * 5.0f - 1.3f, 2.6f, 2.6f);
+        }
+      }
+    }
+
     // Track title / active lyric line (or seek timestamp while scrubbing).
-    const float text_left = static_cast<float>(kPadX + 20);
+    const float text_left = static_cast<float>(kPadX + kGripWidth + 8);
     const float text_right = prev_cx - kBtnSize / 2.0f - 8.0f;
     Gdiplus::RectF text_rect(text_left, static_cast<float>(kPadY),
                              std::max(10.0f, text_right - text_left),
@@ -519,6 +546,16 @@ LRESULT WindowsFloatingDock::HandleMessage(UINT message, WPARAM wparam,
                                            LPARAM lparam) noexcept {
   switch (message) {
     case WM_MOUSEMOVE: {
+      if (moving_) {
+        POINT cur{};
+        GetCursorPos(&cur);
+        pos_x_ = move_origin_.x + (cur.x - move_start_cursor_.x);
+        pos_y_ = move_origin_.y + (cur.y - move_start_cursor_.y);
+        has_custom_pos_ = true;
+        SetWindowPos(hwnd_, HWND_TOPMOST, pos_x_, pos_y_, 0, 0,
+                     SWP_NOSIZE | SWP_NOACTIVATE);
+        return 0;
+      }
       if (!tracking_mouse_) {
         TRACKMOUSEEVENT tme{};
         tme.cbSize = sizeof(tme);
@@ -533,7 +570,7 @@ LRESULT WindowsFloatingDock::HandleMessage(UINT message, WPARAM wparam,
     }
     case WM_MOUSELEAVE: {
       tracking_mouse_ = false;
-      if (!dragging_) {
+      if (!dragging_ && !moving_) {
         hover_ = HoverTarget::kNone;
         Render();
       }
@@ -544,7 +581,16 @@ LRESULT WindowsFloatingDock::HandleMessage(UINT message, WPARAM wparam,
       const int y = static_cast<short>(HIWORD(lparam));
       double p = 0.0;
       const HoverTarget target = HitTest(x, y, &p);
-      if (target == HoverTarget::kPrev) {
+      if (target == HoverTarget::kGrip) {
+        moving_ = true;
+        GetCursorPos(&move_start_cursor_);
+        RECT rc{};
+        GetWindowRect(hwnd_, &rc);
+        move_origin_.x = rc.left;
+        move_origin_.y = rc.top;
+        SetCapture(hwnd_);
+        Render();
+      } else if (target == HoverTarget::kPrev) {
         if (callbacks_.on_previous) callbacks_.on_previous();
       } else if (target == HoverTarget::kPlayPause) {
         if (callbacks_.on_play_pause) callbacks_.on_play_pause();
@@ -559,6 +605,12 @@ LRESULT WindowsFloatingDock::HandleMessage(UINT message, WPARAM wparam,
       return 0;
     }
     case WM_LBUTTONUP: {
+      if (moving_) {
+        moving_ = false;
+        ReleaseCapture();
+        Render();
+        return 0;
+      }
       if (dragging_) {
         dragging_ = false;
         ReleaseCapture();
