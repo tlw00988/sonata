@@ -5,6 +5,23 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2026-12-21
+
+### 新增
+
+- **Linux 桌面悬浮迷你栏（Wayland layer-shell）**：基于 GTK3 + Cairo 实现底部融合进度悬浮栏（X11 自动回退无边框置顶窗口），显示当前歌曲/同步 LRC 歌词、悬停时间戳、拖拽 seek 与播放控制按钮，并在播放器顶栏提供开关。
+- **Linux 系统托盘与关闭进后台**：纯 Dart 实现 `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` 托盘图标（内嵌唱片 `IconPixmap` 与 `getAllProperties` 完整属性），关闭窗口时隐藏到托盘保持播放与 MPRIS2 运行；无托盘宿主时回退为正常退出。
+- **Windows 原生系统托盘与悬浮迷你栏**：新增 Win32 `Shell_NotifyIconW` 托盘图标（关闭隐藏到托盘）及 GDI+ 分层置顶融合悬浮栏，复用现有 `layer_dock` 通道。
+- **悬浮栏左侧 6 点抓手拖拽**：Linux 与 Windows 悬浮栏均新增 26px 左侧抓手区域，左键按住抓手可自由拖动位置，其余区域保留左键拖拽 seek。
+- **托盘菜单中英本地化**：Linux 与 Windows 托盘右键菜单支持中文 / 英文，并直接同步 App UI 的 `Localizations.localeOf(context)`。
+
+### 修复
+
+- **Android 本地扫描目录同步与权限**：设置页与曲库页实时同步扫描目录变更并自动重扫；扫描前请求 `READ_MEDIA_AUDIO` 权限并在永久拒绝时提供跳转系统设置提示。
+- **悬浮栏系统取色与明暗模式同步**：空闲或无封面色时回退至系统动态主题色，并同步深色 / 浅色外观；封面色变化即时推送至原生悬浮栏。
+- **Linux 托盘右键菜单为空**：补齐 `com.canonical.dbusmenu` 的 `GetGroupProperties`、`GetProperty`、`EventGroup`、`AboutToShowGroup` 与 `GetLayout` 递归逻辑。
+- **Wayland 悬浮栏拖拽漂移**：拖动期间临时使用全屏透明静止层获取精确显示器坐标，消除异步 commit 导致的坐标反馈漂移。
+
 ## [0.3.0] - 2026-12-21
 
 ### 新增
