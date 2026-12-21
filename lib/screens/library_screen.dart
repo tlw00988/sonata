@@ -8,6 +8,7 @@ import '../tv/tv.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/focus_highlight.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 String _resolveCoverArt(BuildContext context, String id) {
   return resolveCoverUrl(context, id) ?? '';
@@ -80,7 +81,15 @@ class _LibraryScreenState extends State<LibraryScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    LocalFileRepository.scanDirectoriesVersion.addListener(
+      _onScanDirectoriesChanged,
+    );
     _loadData();
+  }
+
+  void _onScanDirectoriesChanged() {
+    if (!mounted) return;
+    _scanLocalFiles();
   }
 
   @override
@@ -112,6 +121,9 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void dispose() {
+    LocalFileRepository.scanDirectoriesVersion.removeListener(
+      _onScanDirectoriesChanged,
+    );
     _tv?.goLibraryTab = null;
     _tv?.albumDelta = null;
     _tv = null;
@@ -199,9 +211,32 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  Future<bool> _ensureAudioPermission() async {
+    final status = await ensureLocalAudioPermission();
+    if (status.isGranted || status.isLimited) return true;
+    if (!mounted) return false;
+    setState(() {
+      _error = 'Audio storage permission is required to scan local files.';
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Audio storage permission is required to scan local files.',
+        ),
+        action: status.isPermanentlyDenied
+            ? SnackBarAction(label: 'Settings', onPressed: openAppSettings)
+            : null,
+      ),
+    );
+    return false;
+  }
+
   Future<void> _scanLocalFiles() async {
+    if (!await _ensureAudioPermission()) return;
+    if (!mounted) return;
     setState(() {
       _isScanningLocal = true;
+      _error = null;
     });
 
     try {
@@ -231,13 +266,16 @@ class _LibraryScreenState extends State<LibraryScreen>
     // Remember the folder so the next "scan local folders" (and the list in
     // Settings) includes it instead of silently dropping the pick.
     final known = await _localRepository.getScanDirectories();
-    if (!known.contains(dirPath)) {
-      await _localRepository.saveScanDirectories([...known, dirPath]);
+    final updated = LocalFileRepository.normalizeDirList([...known, dirPath]);
+    if (updated.length != known.length) {
+      await _localRepository.saveScanDirectories(updated);
     }
 
+    if (!await _ensureAudioPermission()) return;
     if (!mounted) return;
     setState(() {
       _isScanningLocal = true;
+      _error = null;
     });
 
     try {
@@ -553,7 +591,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           ? _buildEmptyState(
               icon: Icons.folder_outlined,
               title: loc.noLocalFiles,
-              subtitle: _isScanningLocal ? loc.scanning : loc.scanLocalHint,
+              subtitle: _isScanningLocal
+                  ? loc.scanning
+                  : (_error ?? loc.scanLocalHint),
               actionLabel: _isScanningLocal ? null : loc.scanDefaultFolders,
               onAction: _isScanningLocal ? null : _scanLocalFiles,
               secondActionLabel: _isScanningLocal ? null : loc.pickFolder,

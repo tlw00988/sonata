@@ -50,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    LocalFileRepository.scanDirectoriesVersion.addListener(_loadMusicDirs);
     _loadSettings();
     _loadMusicDirs();
     _loadVersion();
@@ -81,6 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    LocalFileRepository.scanDirectoriesVersion.removeListener(_loadMusicDirs);
     _serverUrlController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -157,42 +159,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final path = await FilePicker.getDirectoryPath(dialogTitle: loc.addFolder);
     if (path == null || !mounted) return;
 
-    final saved = await _localRepository.saveScanDirectories([
-      ..._musicDirs,
-      path,
-    ]);
-    final missing = await _findMissingDirs(saved);
-    if (!mounted) return;
-    setState(() {
-      _musicDirs = saved;
-      _missingDirs
-        ..clear()
-        ..addAll(missing);
-    });
+    final current = await _localRepository.getScanDirectories();
+    await _localRepository.saveScanDirectories([...current, path]);
   }
 
   Future<void> _removeMusicDir(String path) async {
-    final saved = await _localRepository.saveScanDirectories(
-      _musicDirs.where((dir) => dir != path).toList(),
+    final current = await _localRepository.getScanDirectories();
+    await _localRepository.saveScanDirectories(
+      current.where((dir) => dir != path).toList(),
     );
-    if (!mounted) return;
-    setState(() {
-      _musicDirs = saved;
-      _missingDirs.remove(path);
-    });
   }
 
   Future<void> _restoreDefaultMusicDirs() async {
     final defaults = await _localRepository.defaultDirectories();
-    final saved = await _localRepository.saveScanDirectories(defaults);
-    final missing = await _findMissingDirs(saved);
-    if (!mounted) return;
-    setState(() {
-      _musicDirs = saved;
-      _missingDirs
-        ..clear()
-        ..addAll(missing);
-    });
+    await _localRepository.saveScanDirectories(defaults);
   }
 
   Future<void> _testConnection() async {

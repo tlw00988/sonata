@@ -322,12 +322,15 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     final audio.AudioProcessingState processingState;
     if (processingStateOverride != null) {
       processingState = processingStateOverride;
-    } else if (mediaItem.value == null ||
-        _state?.playbackState == PlaybackState.stopped) {
+    } else if (mediaItem.value == null) {
       processingState = audio.AudioProcessingState.idle;
+    } else if (playing) {
+      processingState = audio.AudioProcessingState.ready;
     } else if (_player?.state.completed ?? false) {
       processingState = audio.AudioProcessingState.completed;
-    } else if ((_player?.state.buffering ?? false) && !playing) {
+    } else if (_state?.playbackState == PlaybackState.stopped) {
+      processingState = audio.AudioProcessingState.idle;
+    } else if (_player?.state.buffering ?? false) {
       processingState = audio.AudioProcessingState.buffering;
     } else {
       processingState = audio.AudioProcessingState.ready;

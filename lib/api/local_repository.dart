@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
@@ -47,6 +49,10 @@ class LocalFileRepository {
   /// Preference key holding the folders walked by [scanForAudioFiles].
   static const String localDirsPrefKey = 'local_music_dirs';
 
+  /// Incremented whenever [saveScanDirectories] persists a new folder list
+  /// so mounted screens (e.g. Settings inside IndexedStack) stay in sync.
+  static final scanDirectoriesVersion = ValueNotifier<int>(0);
+
   Future<List<Track>> scanForAudioFiles() async {
     final tracks = <Track>[];
 
@@ -81,6 +87,7 @@ class LocalFileRepository {
     final normalized = normalizeDirList(dirs);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(localDirsPrefKey, normalized);
+    scanDirectoriesVersion.value++;
     return normalized;
   }
 
@@ -394,4 +401,21 @@ String stableLocalId(String path) {
     hash = (hash * 0x01000193) & 0xFFFFFFFF;
   }
   return hash.toRadixString(16).padLeft(8, '0');
+}
+
+/// Requests the runtime permission needed to read local audio files on Android
+/// (`READ_MEDIA_AUDIO` on API 33+, `READ_EXTERNAL_STORAGE` on API 32 and below).
+/// SAF folder picks only grant `content://` URI access, not `dart:io` access.
+Future<PermissionStatus> ensureLocalAudioPermission() async {
+  if (!Platform.isAndroid) return PermissionStatus.granted;
+  try {
+    final status = await Permission.audio.status;
+    if (status.isGranted || status.isLimited) return status;
+    return await Permission.audio.request();
+  } catch (e) {
+    if (kDebugMode) {
+      debugPrint('Audio permission request failed: $e');
+    }
+    return PermissionStatus.denied;
+  }
 }
