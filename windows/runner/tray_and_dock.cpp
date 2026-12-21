@@ -383,18 +383,22 @@ void WindowsFloatingDock::Render() {
     Gdiplus::SolidBrush shadow_brush(Gdiplus::Color(86, 0, 0, 0));
     g.FillPath(&shadow_brush, &shadow_path);
 
-    // Base translucent pill tinted by accent color.
+    // Base translucent pill tinted by accent color in dark or light mode.
     Gdiplus::GraphicsPath pill_path;
     AddRoundedRect(&pill_path, static_cast<float>(kPadX),
                    static_cast<float>(kPadY), static_cast<float>(kPillWidth),
                    static_cast<float>(kPillHeight), kPillRadius);
-    const BYTE base_r =
-        static_cast<BYTE>(std::min(255, static_cast<int>(20 + ar * 0.06)));
-    const BYTE base_g =
-        static_cast<BYTE>(std::min(255, static_cast<int>(20 + ag * 0.06)));
-    const BYTE base_b =
-        static_cast<BYTE>(std::min(255, static_cast<int>(26 + ab * 0.08)));
-    Gdiplus::SolidBrush base_brush(Gdiplus::Color(230, base_r, base_g, base_b));
+    const BYTE base_r = static_cast<BYTE>(std::min(
+        255, static_cast<int>(state_.is_dark ? (20 + ar * 0.06)
+                                             : (240 + ar * 0.04))));
+    const BYTE base_g = static_cast<BYTE>(std::min(
+        255, static_cast<int>(state_.is_dark ? (20 + ag * 0.06)
+                                             : (240 + ag * 0.04))));
+    const BYTE base_b = static_cast<BYTE>(std::min(
+        255, static_cast<int>(state_.is_dark ? (26 + ab * 0.08)
+                                             : (243 + ab * 0.04))));
+    Gdiplus::SolidBrush base_brush(
+        Gdiplus::Color(state_.is_dark ? 230 : 240, base_r, base_g, base_b));
     g.FillPath(&base_brush, &pill_path);
 
     // Fused progress fill clipped to pill shape.
@@ -417,7 +421,7 @@ void WindowsFloatingDock::Render() {
     }
 
     // Subtle border.
-    Gdiplus::Pen border_pen(Gdiplus::Color(50, 255, 255, 255), 1.0f);
+    Gdiplus::Pen border_pen(state_.is_dark ? Gdiplus::Color(50, 255, 255, 255) : Gdiplus::Color(32, 0, 0, 0), 1.0f);
     g.DrawPath(&border_pen, &pill_path);
 
     // Control buttons on the right.
@@ -429,7 +433,7 @@ void WindowsFloatingDock::Render() {
 
     auto draw_btn_bg = [&](float cx, HoverTarget target) {
       if (hover_ != target) return;
-      Gdiplus::SolidBrush hb(Gdiplus::Color(38, 255, 255, 255));
+      Gdiplus::SolidBrush hb(state_.is_dark ? Gdiplus::Color(38, 255, 255, 255) : Gdiplus::Color(22, 0, 0, 0));
       g.FillEllipse(&hb, cx - kBtnSize / 2.0f, btn_cy - kBtnSize / 2.0f,
                     kBtnSize, kBtnSize);
     };
@@ -438,7 +442,7 @@ void WindowsFloatingDock::Render() {
     draw_btn_bg(play_cx, HoverTarget::kPlayPause);
     draw_btn_bg(next_cx, HoverTarget::kNext);
 
-    const Gdiplus::Color icon_color(240, 255, 255, 255);
+    const Gdiplus::Color icon_color = state_.is_dark ? Gdiplus::Color(240, 255, 255, 255) : Gdiplus::Color(228, 28, 30, 42);
     DrawButtonIcon(g, prev_cx, btn_cy, 0, icon_color);
     DrawButtonIcon(g, play_cx, btn_cy, state_.playing ? 2 : 1, icon_color);
     DrawButtonIcon(g, next_cx, btn_cy, 3, icon_color);
@@ -473,7 +477,7 @@ void WindowsFloatingDock::Render() {
     fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
 
-    Gdiplus::SolidBrush text_brush(Gdiplus::Color(242, 255, 255, 255));
+    Gdiplus::SolidBrush text_brush(state_.is_dark ? Gdiplus::Color(242, 255, 255, 255) : Gdiplus::Color(240, 24, 26, 36));
     g.DrawString(display_text.c_str(), -1, &font, text_rect, &fmt, &text_brush);
   }
 

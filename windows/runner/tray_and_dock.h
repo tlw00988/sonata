@@ -15,6 +15,7 @@ struct DockState {
   int64_t duration_ms = 0;
   int64_t position_ms = 0;
   COLORREF accent = RGB(0x63, 0x66, 0xF1);
+  bool is_dark = true;
 };
 
 struct DockCallbacks {

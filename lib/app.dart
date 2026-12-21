@@ -190,6 +190,20 @@ class _SonataAppState extends State<SonataApp> {
 
           final effectiveLight = AppTheme.fromColorScheme(lightScheme);
           final effectiveDark = AppTheme.fromColorScheme(darkScheme);
+          final platformDark = switch (_themeMode) {
+            ThemeMode.system =>
+              WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                  Brightness.dark,
+            ThemeMode.dark => true,
+            ThemeMode.light => false,
+          };
+          final activeScheme = platformDark
+              ? effectiveDark.colorScheme
+              : effectiveLight.colorScheme;
+          LinuxLayerDockService.updateSystemTheme(
+            accent: activeScheme.primary,
+            isDark: platformDark,
+          );
 
           return MaterialApp(
             title: 'Sonata',

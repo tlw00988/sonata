@@ -160,6 +160,7 @@ void FlutterWindow::SetupChannels() {
             st.position_ms = GetInt64Arg(*map, "positionMs", 0);
             const std::string accent_hex = GetStringArg(*map, "accentColor");
             st.accent = ParseHexColor(accent_hex, RGB(0x63, 0x66, 0xF1));
+            st.is_dark = GetBoolArg(*map, "isDark", true);
             floating_dock_->UpdateState(st);
           }
           result->Success();
