@@ -5,6 +5,30 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-12-21
+
+### 新增
+
+- **Linux 原生桌面体验**：以纯 Dart D-Bus 实现 MPRIS2 媒体控制服务（替代 `audio_service_mpris`），支持系统媒体控制与进度同步；关闭 GTK 标题栏并新增自适应自定义标题栏（平铺式窗口管理器下自动隐藏）；凭据改存至 `0600` 权限本地文件以摆脱 `libsecret` 依赖。
+- **底部融合控制栏与常驻 Mini Dock**：重做播放器底部融合进度控制栏（安全区防误触、拖动预览、悬停时间戳），并在非播放页复用为常驻 Mini Dock（无曲目时自动隐藏，点击曲目胶囊直达播放器）。
+- **三态循环播放与上一曲 3 秒重播**：支持关闭 / 列表循环 / 单曲循环三态切换，双向同步至系统媒体控制（MPRIS / AudioService）；播放进度 ≥ 3 秒或处于队首且非循环时点击上一曲将回到开头重播。
+- **搜索防抖与离线本地搜索**：音乐库搜索改为 300ms 防抖与请求令牌防错乱，支持本地曲目离线筛选并复用封面缓存。
+- **播放队列与设置页增强**：队列抽屉新增一键清空队列；设置页 API Key 默认掩码隐藏，Password 与 API Key 均支持显隐切换。
+
+### 变更
+
+- **UI 与主题迁移**：迁移至 `material_ui` 与 `dynamic_color` 2.x Material 3 动态主题，详情页保留外层导航壳，补齐桌面侧边栏、响应式歌手网格与焦点高亮框。
+- **切至纯音频后端依赖**：移除 `media_kit_video` 及视频原生库，改用纯音频 `media_kit_libs_audio`。
+- **Android 构建工具链升级**：升级 AGP 至 9.1.1、Gradle Wrapper 至 9.5.0，适配 Flutter 3.50。
+- **CI 工作流精简**：`Debug Build` 支持手动 `workflow_dispatch` 触发，纯 Dart 改动 PR 跳过冗余的 Linux 构建；Release 新增 Linux AppImage 打包。
+
+### 修复
+
+- **Linux 播放崩溃（SIGSEGV）**：在 `linux/runner/CMakeLists.txt` 中强制将 `gcc_s` 链接在 Flutter 引擎之前，解决 `libmpv` `lua/stats` 线程与 Flutter 内置 unwinder 冲突导致的段错误。
+- **窄屏与歌词体验**：窄屏播放页改用 `PageView` 解决嵌套滚动冲突并改进 TV 遥控器按键响应；同步歌词改为基于 `GlobalKey` 精准居中滚动、手动滑动暂停自动跟随 3 秒并支持点击歌词跳转进度。
+- **播放状态、竞态与生命周期**：修复播放/收藏竞态、队列同步、本地扫描权限隔离与去重、异步 `mounted` 守卫、本地 Tab 刷新重新扫描、断连时清理队列中的远端曲目，以及播放错误提示与浅色模式对比度问题。
+- **跨平台系统媒体集成**：修复 Linux MPRIS、Windows SMTC 与 Android MediaSession 集成问题。
+
 ## [0.2.0] - 2026-09-26
 
 ### 新增
