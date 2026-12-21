@@ -26,7 +26,8 @@ class _TrayMenuObject extends DBusObject {
   bool _playing = false;
   final Future<void> Function(int id) _onActivated;
 
-  _TrayMenuObject({required this._onActivated}) : super(DBusObjectPath(_menuPath));
+  _TrayMenuObject({required this._onActivated})
+    : super(DBusObjectPath(_menuPath));
 
   void setPlaying(bool playing) {
     if (_playing == playing) return;
@@ -40,7 +41,11 @@ class _TrayMenuObject extends DBusObject {
     );
   }
 
-  DBusStruct _item(int id, Map<String, DBusValue> props, [List<DBusValue>? children]) {
+  DBusStruct _item(
+    int id,
+    Map<String, DBusValue> props, [
+    List<DBusValue>? children,
+  ]) {
     return DBusStruct([
       DBusInt32(id),
       DBusDict.stringVariant(props),
@@ -48,46 +53,33 @@ class _TrayMenuObject extends DBusObject {
     ]);
   }
 
+  DBusStruct _separator(int id) {
+    return _item(id, const {
+      'type': DBusString('separator'),
+      'visible': DBusBoolean(true),
+    });
+  }
+
+  DBusStruct _labelItem(int id, String label) {
+    return _item(id, {
+      'label': DBusString(label),
+      'enabled': const DBusBoolean(true),
+      'visible': const DBusBoolean(true),
+    });
+  }
+
   DBusStruct _buildRoot() {
-    return _item(
-      0,
-      const {'children-display': DBusString('submenu')},
-      [
-        _item(_idToggleWindow, const {
-          'label': DBusString('Show / Hide Sonata'),
-          'enabled': DBusBoolean(true),
-          'visible': DBusBoolean(true),
-        }),
-        _item(2, const {'type': DBusString('separator'), 'visible': DBusBoolean(true)}),
-        _item(_idPlayPause, {
-          'label': DBusString(_playing ? 'Pause' : 'Play'),
-          'enabled': const DBusBoolean(true),
-          'visible': const DBusBoolean(true),
-        }),
-        _item(_idPrevious, const {
-          'label': DBusString('Previous'),
-          'enabled': DBusBoolean(true),
-          'visible': DBusBoolean(true),
-        }),
-        _item(_idNext, const {
-          'label': DBusString('Next'),
-          'enabled': DBusBoolean(true),
-          'visible': DBusBoolean(true),
-        }),
-        _item(6, const {'type': DBusString('separator'), 'visible': DBusBoolean(true)}),
-        _item(_idToggleDock, const {
-          'label': DBusString('Toggle Floating Dock'),
-          'enabled': DBusBoolean(true),
-          'visible': DBusBoolean(true),
-        }),
-        _item(8, const {'type': DBusString('separator'), 'visible': DBusBoolean(true)}),
-        _item(_idQuit, const {
-          'label': DBusString('Quit'),
-          'enabled': DBusBoolean(true),
-          'visible': DBusBoolean(true),
-        }),
-      ],
-    );
+    return _item(0, const {'children-display': DBusString('submenu')}, [
+      _labelItem(_idToggleWindow, 'Show / Hide Sonata'),
+      _separator(2),
+      _labelItem(_idPlayPause, _playing ? 'Pause' : 'Play'),
+      _labelItem(_idPrevious, 'Previous'),
+      _labelItem(_idNext, 'Next'),
+      _separator(6),
+      _labelItem(_idToggleDock, 'Toggle Floating Dock'),
+      _separator(8),
+      _labelItem(_idQuit, 'Quit'),
+    ]);
   }
 
   @override
@@ -98,42 +90,110 @@ class _TrayMenuObject extends DBusObject {
         DBusIntrospectMethod(
           'GetLayout',
           args: [
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'parentId'),
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'recursionDepth'),
-            DBusIntrospectArgument(DBusSignature('as'), DBusArgumentDirection.in_, name: 'propertyNames'),
-            DBusIntrospectArgument(DBusSignature('u'), DBusArgumentDirection.out, name: 'revision'),
-            DBusIntrospectArgument(DBusSignature('(ia{sv}av)'), DBusArgumentDirection.out, name: 'layout'),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'parentId',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'recursionDepth',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('as'),
+              DBusArgumentDirection.in_,
+              name: 'propertyNames',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('u'),
+              DBusArgumentDirection.out,
+              name: 'revision',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('(ia{sv}av)'),
+              DBusArgumentDirection.out,
+              name: 'layout',
+            ),
           ],
         ),
         DBusIntrospectMethod(
           'GetGroupProperties',
           args: [
-            DBusIntrospectArgument(DBusSignature('ai'), DBusArgumentDirection.in_, name: 'ids'),
-            DBusIntrospectArgument(DBusSignature('as'), DBusArgumentDirection.in_, name: 'propertyNames'),
-            DBusIntrospectArgument(DBusSignature('a(ia{sv})'), DBusArgumentDirection.out, name: 'properties'),
+            DBusIntrospectArgument(
+              DBusSignature('ai'),
+              DBusArgumentDirection.in_,
+              name: 'ids',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('as'),
+              DBusArgumentDirection.in_,
+              name: 'propertyNames',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('a(ia{sv})'),
+              DBusArgumentDirection.out,
+              name: 'properties',
+            ),
           ],
         ),
         DBusIntrospectMethod(
           'Event',
           args: [
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'id'),
-            DBusIntrospectArgument(DBusSignature('s'), DBusArgumentDirection.in_, name: 'eventId'),
-            DBusIntrospectArgument(DBusSignature('v'), DBusArgumentDirection.in_, name: 'data'),
-            DBusIntrospectArgument(DBusSignature('u'), DBusArgumentDirection.in_, name: 'timestamp'),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'id',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('s'),
+              DBusArgumentDirection.in_,
+              name: 'eventId',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('v'),
+              DBusArgumentDirection.in_,
+              name: 'data',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('u'),
+              DBusArgumentDirection.in_,
+              name: 'timestamp',
+            ),
           ],
         ),
         DBusIntrospectMethod(
           'AboutToShow',
           args: [
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'id'),
-            DBusIntrospectArgument(DBusSignature('b'), DBusArgumentDirection.out, name: 'needUpdate'),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'id',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('b'),
+              DBusArgumentDirection.out,
+              name: 'needUpdate',
+            ),
           ],
         ),
       ],
       properties: [
-        DBusIntrospectProperty('Version', DBusSignature('u'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('TextDirection', DBusSignature('s'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('Status', DBusSignature('s'), access: DBusPropertyAccess.read),
+        DBusIntrospectProperty(
+          'Version',
+          DBusSignature('u'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'TextDirection',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'Status',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
       ],
     ),
   ];
@@ -145,12 +205,11 @@ class _TrayMenuObject extends DBusObject {
     }
     switch (methodCall.name) {
       case 'GetLayout':
-        return DBusMethodSuccessResponse([
-          DBusUint32(_revision),
-          _buildRoot(),
-        ]);
+        return DBusMethodSuccessResponse([DBusUint32(_revision), _buildRoot()]);
       case 'GetGroupProperties':
-        return DBusMethodSuccessResponse([DBusArray(DBusSignature('(ia{sv})'), const [])]);
+        return DBusMethodSuccessResponse([
+          DBusArray(DBusSignature('(ia{sv})'), const []),
+        ]);
       case 'Event':
         final id = (methodCall.values[0] as DBusInt32).value;
         final eventId = (methodCall.values[1] as DBusString).value;
@@ -200,27 +259,75 @@ class _StatusNotifierItemObject extends DBusObject {
         DBusIntrospectMethod(
           'Activate',
           args: [
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'x'),
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'y'),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'x',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'y',
+            ),
           ],
         ),
         DBusIntrospectMethod(
           'ContextMenu',
           args: [
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'x'),
-            DBusIntrospectArgument(DBusSignature('i'), DBusArgumentDirection.in_, name: 'y'),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'x',
+            ),
+            DBusIntrospectArgument(
+              DBusSignature('i'),
+              DBusArgumentDirection.in_,
+              name: 'y',
+            ),
           ],
         ),
       ],
       properties: [
-        DBusIntrospectProperty('Category', DBusSignature('s'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('Id', DBusSignature('s'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('Title', DBusSignature('s'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('Status', DBusSignature('s'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('IconName', DBusSignature('s'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('ItemIsMenu', DBusSignature('b'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('Menu', DBusSignature('o'), access: DBusPropertyAccess.read),
-        DBusIntrospectProperty('WindowId', DBusSignature('i'), access: DBusPropertyAccess.read),
+        DBusIntrospectProperty(
+          'Category',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'Id',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'Title',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'Status',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'IconName',
+          DBusSignature('s'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'ItemIsMenu',
+          DBusSignature('b'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'Menu',
+          DBusSignature('o'),
+          access: DBusPropertyAccess.read,
+        ),
+        DBusIntrospectProperty(
+          'WindowId',
+          DBusSignature('i'),
+          access: DBusPropertyAccess.read,
+        ),
       ],
     ),
   ];
@@ -247,11 +354,15 @@ class _StatusNotifierItemObject extends DBusObject {
       return DBusMethodErrorResponse.unknownInterface();
     }
     return switch (name) {
-      'Category' => const DBusGetPropertyResponse(DBusString('ApplicationStatus')),
+      'Category' => const DBusGetPropertyResponse(
+        DBusString('ApplicationStatus'),
+      ),
       'Id' => const DBusGetPropertyResponse(DBusString('sonata')),
       'Title' => DBusGetPropertyResponse(DBusString(_title)),
       'Status' => const DBusGetPropertyResponse(DBusString('Active')),
-      'IconName' => const DBusGetPropertyResponse(DBusString('audio-x-generic')),
+      'IconName' => const DBusGetPropertyResponse(
+        DBusString('audio-x-generic'),
+      ),
       'ItemIsMenu' => const DBusGetPropertyResponse(DBusBoolean(false)),
       'Menu' => const DBusGetPropertyResponse(DBusObjectPath(_menuPath)),
       'WindowId' => const DBusGetPropertyResponse(DBusInt32(0)),
@@ -309,12 +420,9 @@ class LinuxTrayService {
         name: _watcherName,
         path: DBusObjectPath(_watcherPath),
       );
-      await watcher.callMethod(
-        _watcherName,
-        'RegisterStatusNotifierItem',
-        [DBusString(busName)],
-        replySignature: DBusSignature.empty,
-      );
+      await watcher.callMethod(_watcherName, 'RegisterStatusNotifierItem', [
+        DBusString(busName),
+      ], replySignature: DBusSignature.empty);
 
       _registered = true;
       _state.addListener(_onStateChanged);
@@ -332,7 +440,9 @@ class LinuxTrayService {
     if (!_registered) return;
     _menuObject?.setPlaying(_state.isPlaying);
     final track = _state.currentTrack;
-    final title = track == null ? 'Sonata' : '${track.title} — ${track.artist}';
+    final title = track == null
+        ? 'Sonata'
+        : '${track.title} — ${track.artist}';
     _sniObject?.setTitle(title);
   }
 
