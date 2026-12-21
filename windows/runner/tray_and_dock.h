@@ -87,6 +87,7 @@ class WindowsFloatingDock {
  private:
   enum class HoverTarget {
     kNone,
+    kGrip,
     kTrack,
     kPrev,
     kPlayPause,
@@ -113,6 +114,12 @@ class WindowsFloatingDock {
   double hover_progress_ = 0.0;
   bool dragging_ = false;
   bool tracking_mouse_ = false;
+  bool moving_ = false;
+  bool has_custom_pos_ = false;
+  int pos_x_ = 0;
+  int pos_y_ = 0;
+  POINT move_start_cursor_{};
+  POINT move_origin_{};
 };
 
 #endif  // RUNNER_TRAY_AND_DOCK_H_

@@ -21,9 +21,11 @@ constexpr double kPillRadius = kPillHeight / 2.0;
 constexpr double kBtnRadius = 16.0;
 constexpr double kBtnSpacing = 36.0;
 constexpr double kBtnsRightMargin = 26.0;
+constexpr double kGripWidth = 26.0;
 
 enum class HoverTarget {
   kNone,
+  kGrip,
   kProgress,
   kPrev,
   kPlayPause,
@@ -92,6 +94,14 @@ struct _LayerDock {
   HoverTarget hover;
   double hover_progress;
   gboolean dragging;
+  gboolean moving_window;
+  gboolean has_custom_pos;
+  double pos_x;
+  double pos_y;
+  double move_start_x;
+  double move_start_y;
+  int monitor_w;
+  int monitor_h;
 };
 
 static double GetButtonCenterX(int index_from_right) {
@@ -119,6 +129,11 @@ static HoverTarget HitTest(double x, double y, double* out_progress) {
   const double dy_prev = y - cy;
   if (dx_prev * dx_prev + dy_prev * dy_prev <= kBtnRadius * kBtnRadius) {
     return HoverTarget::kPrev;
+  }
+
+  if (x >= kPadX && x <= kPadX + kGripWidth && y >= kPadY &&
+      y <= kPadY + kPillHeight) {
+    return HoverTarget::kGrip;
   }
 
   if (x >= kPadX && x <= kPadX + kPillWidth && y >= kPadY &&
@@ -242,8 +257,28 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
   }
   cairo_stroke(cr);
 
+  // Left-side 6-dot drag grip handle.
+  {
+    const double gcx = kPadX + 14.0;
+    const double gcy = kPadY + kPillHeight / 2.0;
+    const double alpha =
+        (dock->hover == HoverTarget::kGrip || dock->moving_window) ? 0.82
+                                                                   : 0.36;
+    if (dock->is_dark) {
+      cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, alpha);
+    } else {
+      cairo_set_source_rgba(cr, 0.12, 0.13, 0.18, alpha);
+    }
+    for (int col = 0; col < 2; ++col) {
+      for (int row = -1; row <= 1; ++row) {
+        cairo_arc(cr, gcx + col * 5.0, gcy + row * 5.0, 1.35, 0, 2.0 * M_PI);
+        cairo_fill(cr);
+      }
+    }
+  }
+
   // Text region on left (stops before Previous button).
-  const double text_x = kPadX + 20.0;
+  const double text_x = kPadX + kGripWidth + 8.0;
   const double text_max_w =
       GetButtonCenterX(2) - kBtnRadius - 12.0 - text_x;
 
@@ -353,6 +388,29 @@ static gboolean OnDraw(GtkWidget* /*widget*/, cairo_t* cr, gpointer user_data) {
 static gboolean OnMotionNotify(GtkWidget* widget, GdkEventMotion* event,
                                gpointer user_data) {
   LayerDock* dock = static_cast<LayerDock*>(user_data);
+
+#ifdef HAVE_GTK_LAYER_SHELL
+  if (dock->moving_window && dock->is_layer_shell) {
+    const double dx = event->x - dock->move_start_x;
+    const double dy = event->y - dock->move_start_y;
+    double next_x = dock->pos_x + dx;
+    double next_y = dock->pos_y + dy;
+    const double max_x = fmax(0.0, static_cast<double>(dock->monitor_w - kWindowWidth));
+    const double max_y = fmax(0.0, static_cast<double>(dock->monitor_h - kWindowHeight));
+    if (next_x < 0.0) next_x = 0.0;
+    if (next_x > max_x) next_x = max_x;
+    if (next_y < 0.0) next_y = 0.0;
+    if (next_y > max_y) next_y = max_y;
+    dock->pos_x = next_x;
+    dock->pos_y = next_y;
+    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT,
+                         static_cast<int>(next_x));
+    gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP,
+                         static_cast<int>(next_y));
+    return TRUE;
+  }
+#endif
+
   double p = dock->hover_progress;
   const HoverTarget target = HitTest(event->x, event->y, &p);
 
@@ -378,7 +436,7 @@ static gboolean OnMotionNotify(GtkWidget* widget, GdkEventMotion* event,
 static gboolean OnLeaveNotify(GtkWidget* widget, GdkEventCrossing* /*event*/,
                               gpointer user_data) {
   LayerDock* dock = static_cast<LayerDock*>(user_data);
-  if (!dock->dragging && dock->hover != HoverTarget::kNone) {
+  if (!dock->dragging && !dock->moving_window && dock->hover != HoverTarget::kNone) {
     dock->hover = HoverTarget::kNone;
     gtk_widget_queue_draw(widget);
   }
@@ -392,7 +450,46 @@ static gboolean OnButtonPress(GtkWidget* widget, GdkEventButton* event,
   double p = 0.0;
   const HoverTarget target = HitTest(event->x, event->y, &p);
 
-  if (target == HoverTarget::kPrev) {
+  if (target == HoverTarget::kGrip) {
+#ifdef HAVE_GTK_LAYER_SHELL
+    if (dock->is_layer_shell) {
+      GdkDisplay* display = gtk_widget_get_display(widget);
+      GdkWindow* gdk_win = gtk_widget_get_window(widget);
+      GdkMonitor* mon =
+          (display != nullptr && gdk_win != nullptr)
+              ? gdk_display_get_monitor_at_window(display, gdk_win)
+              : (display != nullptr ? gdk_display_get_primary_monitor(display)
+                                    : nullptr);
+      GdkRectangle geo{0, 0, 1920, 1080};
+      if (mon != nullptr) {
+        gdk_monitor_get_geometry(mon, &geo);
+      }
+      dock->monitor_w = geo.width;
+      dock->monitor_h = geo.height;
+      if (!dock->has_custom_pos) {
+        dock->pos_x = fmax(0.0, (geo.width - kWindowWidth) / 2.0);
+        dock->pos_y = fmax(0.0, static_cast<double>(geo.height - kWindowHeight - 24));
+        dock->has_custom_pos = TRUE;
+        gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_BOTTOM, FALSE);
+        gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
+        gtk_layer_set_anchor(dock->window, GTK_LAYER_SHELL_EDGE_TOP, TRUE);
+        gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_LEFT,
+                             static_cast<int>(dock->pos_x));
+        gtk_layer_set_margin(dock->window, GTK_LAYER_SHELL_EDGE_TOP,
+                             static_cast<int>(dock->pos_y));
+      }
+      dock->moving_window = TRUE;
+      dock->move_start_x = event->x;
+      dock->move_start_y = event->y;
+      gtk_widget_queue_draw(widget);
+      return TRUE;
+    }
+#endif
+    gtk_window_begin_move_drag(dock->window, event->button,
+                               static_cast<gint>(event->x_root),
+                               static_cast<gint>(event->y_root), event->time);
+    return TRUE;
+  } else if (target == HoverTarget::kPrev) {
     fl_method_channel_invoke_method(dock->channel, "previous", nullptr, nullptr,
                                     nullptr, nullptr);
   } else if (target == HoverTarget::kPlayPause) {
@@ -413,6 +510,11 @@ static gboolean OnButtonRelease(GtkWidget* widget, GdkEventButton* event,
                                 gpointer user_data) {
   if (event->button != GDK_BUTTON_PRIMARY) return FALSE;
   LayerDock* dock = static_cast<LayerDock*>(user_data);
+  if (dock->moving_window) {
+    dock->moving_window = FALSE;
+    gtk_widget_queue_draw(widget);
+    return TRUE;
+  }
   if (!dock->dragging) return FALSE;
 
   dock->dragging = FALSE;
