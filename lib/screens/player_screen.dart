@@ -429,7 +429,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
             const SizedBox(width: 4),
             _HeaderIconButton(
-              icon: playerState.isRepeat ? Icons.repeat_one : Icons.repeat,
+              icon: playerState.isRepeatOne ? Icons.repeat_one : Icons.repeat,
               active: playerState.isRepeat,
               activeColor: themeColor,
               onTap: playerState.toggleRepeat,

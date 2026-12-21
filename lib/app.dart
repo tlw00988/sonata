@@ -111,6 +111,7 @@ class _SonataAppState extends State<SonataApp> {
 
   void _clearRepository() {
     _playerController?.setRepository(null);
+    _playerController?.clearRemoteTracksOnDisconnect();
     setState(() {
       _repository = null;
     });

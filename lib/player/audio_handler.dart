@@ -30,6 +30,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
   Future<void> Function(int)? _onSkipToQueueItem;
   void Function(bool)? _onSetShuffle;
   void Function(bool)? _onSetRepeat;
+  void Function(RepeatMode)? _onSetRepeatMode;
   final Future<Uri?> Function(String url)? artDownloader;
 
   final List<StreamSubscription> _subscriptions = [];
@@ -45,7 +46,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
   Duration _lastSyncedPosition = Duration.zero;
   String _lastQueueSignature = '';
   int _lastQueueIndex = -1;
-  bool _lastRepeat = false;
+  RepeatMode _lastRepeatMode = RepeatMode.off;
   bool _lastShuffle = false;
 
   MusicAudioHandler({this.artDownloader});
@@ -61,6 +62,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     Future<void> Function(int)? onSkipToQueueItem,
     void Function(bool)? onSetShuffle,
     void Function(bool)? onSetRepeat,
+    void Function(RepeatMode)? onSetRepeatMode,
   }) {
     unbind();
 
@@ -74,6 +76,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     _onSkipToQueueItem = onSkipToQueueItem;
     _onSetShuffle = onSetShuffle;
     _onSetRepeat = onSetRepeat;
+    _onSetRepeatMode = onSetRepeatMode;
 
     _state!.addListener(_onPlayerStateChanged);
 
@@ -105,6 +108,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     Future<void> Function(int)? onSkipToQueueItem,
     void Function(bool)? onSetShuffle,
     void Function(bool)? onSetRepeat,
+    void Function(RepeatMode)? onSetRepeatMode,
   }) {
     unbind();
     _state = state;
@@ -116,6 +120,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     _onSkipToQueueItem = onSkipToQueueItem;
     _onSetShuffle = onSetShuffle;
     _onSetRepeat = onSetRepeat;
+    _onSetRepeatMode = onSetRepeatMode;
     _state!.addListener(_onPlayerStateChanged);
     _syncFromPlayerState(force: true);
     syncState();
@@ -137,6 +142,7 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     _onSkipToQueueItem = null;
     _onSetShuffle = null;
     _onSetRepeat = null;
+    _onSetRepeatMode = null;
     _lastPositionSyncAt = null;
     _lastSyncedPosition = Duration.zero;
     _lastQueueSignature = '';
@@ -185,10 +191,10 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
     }
 
     if (state.currentIndex != _lastQueueIndex ||
-        state.isRepeat != _lastRepeat ||
+        state.repeatMode != _lastRepeatMode ||
         state.isShuffle != _lastShuffle) {
       _lastQueueIndex = state.currentIndex;
-      _lastRepeat = state.isRepeat;
+      _lastRepeatMode = state.repeatMode;
       _lastShuffle = state.isShuffle;
       needsStateSync = true;
     }
@@ -367,9 +373,11 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
           audio.MediaAction.setShuffleMode,
         },
         queueIndex: queueIndex,
-        repeatMode: (state?.isRepeat ?? false)
-            ? audio.AudioServiceRepeatMode.one
-            : audio.AudioServiceRepeatMode.none,
+        repeatMode: switch (state?.repeatMode ?? RepeatMode.off) {
+          RepeatMode.off => audio.AudioServiceRepeatMode.none,
+          RepeatMode.all => audio.AudioServiceRepeatMode.all,
+          RepeatMode.one => audio.AudioServiceRepeatMode.one,
+        },
         shuffleMode: (state?.isShuffle ?? false)
             ? audio.AudioServiceShuffleMode.all
             : audio.AudioServiceShuffleMode.none,
@@ -431,7 +439,17 @@ class MusicAudioHandler extends audio.BaseAudioHandler with audio.SeekHandler {
 
   @override
   Future<void> setRepeatMode(audio.AudioServiceRepeatMode repeatMode) async {
-    _onSetRepeat?.call(repeatMode != audio.AudioServiceRepeatMode.none);
+    final mapped = switch (repeatMode) {
+      audio.AudioServiceRepeatMode.none => RepeatMode.off,
+      audio.AudioServiceRepeatMode.one => RepeatMode.one,
+      audio.AudioServiceRepeatMode.all ||
+      audio.AudioServiceRepeatMode.group => RepeatMode.all,
+    };
+    if (_onSetRepeatMode != null) {
+      _onSetRepeatMode!(mapped);
+    } else {
+      _onSetRepeat?.call(mapped != RepeatMode.off);
+    }
     syncState();
   }
 

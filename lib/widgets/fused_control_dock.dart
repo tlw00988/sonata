@@ -578,7 +578,9 @@ class _FusedControlDockState extends State<FusedControlDock> {
         if (!isSmall) ...[
           const SizedBox(width: 16),
           _DockIconButton(
-            icon: widget.playerState.isRepeat ? Icons.repeat_one : Icons.repeat,
+            icon: widget.playerState.isRepeatOne
+                ? Icons.repeat_one
+                : Icons.repeat,
             size: 14,
             color: widget.playerState.isRepeat ? accent : Colors.white54,
             onTap: () => widget.playerState.toggleRepeat(),

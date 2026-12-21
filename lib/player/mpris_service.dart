@@ -25,6 +25,13 @@ String mprisTrackObjectPath(String trackId) {
 /// Maps Sonata's single-track repeat flag to an MPRIS LoopStatus string.
 String mprisLoopStatus(bool isRepeat) => isRepeat ? 'Track' : 'None';
 
+/// Maps Sonata's 3-state repeat mode to an MPRIS LoopStatus string.
+String mprisLoopStatusFromMode(RepeatMode mode) => switch (mode) {
+  RepeatMode.off => 'None',
+  RepeatMode.all => 'Playlist',
+  RepeatMode.one => 'Track',
+};
+
 /// Builds an MPRIS `Metadata` map (`a{sv}`) from a [Track] and optional
 /// resolved [duration] / [artUri].
 Map<String, DBusValue> buildMprisMetadata(
@@ -69,6 +76,7 @@ class MprisService {
   final Future<void> Function(double) _onSetVolume;
   final void Function(bool) _onSetShuffle;
   final void Function(bool) _onSetRepeat;
+  final void Function(RepeatMode)? onSetRepeatMode;
 
   DBusClient? _client;
   _MprisObject? _object;
@@ -99,6 +107,7 @@ class MprisService {
     required this._onSetVolume,
     required this._onSetShuffle,
     required this._onSetRepeat,
+    this.onSetRepeatMode,
   });
 
   /// Connects to the session D-Bus and exports `/org/mpris/MediaPlayer2`.
@@ -182,7 +191,7 @@ class MprisService {
   bool get _canPlay => _state.currentTrack != null;
   bool get _canSeek =>
       _state.currentTrack != null && _state.duration > Duration.zero;
-  String get _loopStatus => mprisLoopStatus(_state.isRepeat);
+  String get _loopStatus => mprisLoopStatusFromMode(_state.repeatMode);
   bool get _shuffle => _state.isShuffle;
   double get _volume => _state.volume.clamp(0.0, 1.0);
   int get _positionUs => _player.state.position.inMicroseconds;
@@ -533,8 +542,17 @@ class _MprisObject extends DBusObject {
         return DBusMethodSuccessResponse();
       case 'LoopStatus':
         if (value is! DBusString) return DBusMethodErrorResponse.invalidArgs();
-        final repeat = value.value == 'Track' || value.value == 'Playlist';
-        _service._onSetRepeat(repeat);
+        final mode = switch (value.value) {
+          'Track' => RepeatMode.one,
+          'Playlist' => RepeatMode.all,
+          _ => RepeatMode.off,
+        };
+        final onSetRepeatMode = _service.onSetRepeatMode;
+        if (onSetRepeatMode != null) {
+          onSetRepeatMode(mode);
+        } else {
+          _service._onSetRepeat(mode != RepeatMode.off);
+        }
         return DBusMethodSuccessResponse();
       case 'Rate':
         return DBusMethodSuccessResponse();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../api/api.dart';
@@ -23,6 +24,17 @@ List<Track> mergeLocalTracks(List<Track> existing, List<Track> incoming) {
     }
   }
   return merged;
+}
+
+/// Filters [localTracks] case-insensitively across title, artist, and album.
+List<Track> filterLocalTracks(List<Track> localTracks, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return const [];
+  return localTracks.where((track) {
+    return track.title.toLowerCase().contains(q) ||
+        track.artist.toLowerCase().contains(q) ||
+        track.album.toLowerCase().contains(q);
+  }).toList();
 }
 
 /// Hands control back to the player once playback starts from a detail
@@ -180,7 +192,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> _refresh() async {
-    await _loadAllData();
+    if (_tabController.index == 4) {
+      await _scanLocalFiles();
+    } else {
+      await _loadAllData();
+    }
   }
 
   Future<void> _scanLocalFiles() async {
@@ -774,16 +790,20 @@ class _LibraryScreenState extends State<LibraryScreen>
   void _showSearch(BuildContext context) {
     showSearch(
       context: context,
-      delegate: _MusicSearchDelegate(repository: _repository),
+      delegate: _MusicSearchDelegate(
+        repository: _repository,
+        localTracks: _localTracks,
+      ),
     );
   }
 }
 
-// Search delegate that uses the repository
+// Search delegate that searches both remote repository (debounced) and local tracks
 class _MusicSearchDelegate extends SearchDelegate<String> {
-  final MusicRepository? _repository;
+  final MusicRepository? repository;
+  final List<Track> localTracks;
 
-  _MusicSearchDelegate({required this._repository});
+  _MusicSearchDelegate({required this.repository, required this.localTracks});
 
   @override
   List<Widget> buildActions(BuildContext context) {
@@ -802,19 +822,129 @@ class _MusicSearchDelegate extends SearchDelegate<String> {
 
   @override
   Widget buildResults(BuildContext context) {
-    return _buildSearchResults(context, playOnTap: true);
+    return _DebouncedSearchResults(
+      query: query,
+      repository: repository,
+      localTracks: localTracks,
+      immediate: true,
+      onTrackSelected: (track) => close(context, track.id),
+    );
   }
 
   @override
   Widget buildSuggestions(BuildContext context) {
-    return _buildSearchResults(context, playOnTap: true);
+    return _DebouncedSearchResults(
+      query: query,
+      repository: repository,
+      localTracks: localTracks,
+      immediate: false,
+      onTrackSelected: (track) => close(context, track.id),
+    );
+  }
+}
+
+class _DebouncedSearchResults extends StatefulWidget {
+  final String query;
+  final MusicRepository? repository;
+  final List<Track> localTracks;
+  final bool immediate;
+  final ValueChanged<Track> onTrackSelected;
+
+  const _DebouncedSearchResults({
+    required this.query,
+    required this.repository,
+    required this.localTracks,
+    required this.immediate,
+    required this.onTrackSelected,
+  });
+
+  @override
+  State<_DebouncedSearchResults> createState() =>
+      _DebouncedSearchResultsState();
+}
+
+class _DebouncedSearchResultsState extends State<_DebouncedSearchResults> {
+  Timer? _debounce;
+  int _requestId = 0;
+  bool _isSearchingRemote = false;
+  List<Track> _remoteResults = const [];
+  String? _remoteError;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRemoteSearch();
   }
 
-  Widget _buildSearchResults(BuildContext context, {bool playOnTap = false}) {
+  @override
+  void didUpdateWidget(covariant _DebouncedSearchResults oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query ||
+        oldWidget.repository != widget.repository) {
+      _scheduleRemoteSearch();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleRemoteSearch() {
+    _debounce?.cancel();
+    final trimmed = widget.query.trim();
+    if (trimmed.isEmpty || widget.repository == null) {
+      _requestId++;
+      if (_isSearchingRemote ||
+          _remoteResults.isNotEmpty ||
+          _remoteError != null) {
+        setState(() {
+          _isSearchingRemote = false;
+          _remoteResults = const [];
+          _remoteError = null;
+        });
+      }
+      return;
+    }
+
+    final req = ++_requestId;
+    setState(() {
+      _isSearchingRemote = true;
+      _remoteError = null;
+    });
+
+    final delay = widget.immediate
+        ? Duration.zero
+        : const Duration(milliseconds: 300);
+    _debounce = Timer(delay, () async {
+      try {
+        final results = await widget.repository!.search(
+          query: trimmed,
+          songCount: 50,
+        );
+        if (!mounted || req != _requestId) return;
+        setState(() {
+          _remoteResults = results;
+          _isSearchingRemote = false;
+        });
+      } catch (e) {
+        if (!mounted || req != _requestId) return;
+        setState(() {
+          _remoteError = e.toString();
+          _isSearchingRemote = false;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final trimmed = widget.query.trim();
 
-    if (query.isEmpty) {
+    if (trimmed.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -837,7 +967,8 @@ class _MusicSearchDelegate extends SearchDelegate<String> {
       );
     }
 
-    if (_repository == null) {
+    final localMatches = filterLocalTracks(widget.localTracks, trimmed);
+    if (widget.repository == null && widget.localTracks.isEmpty) {
       return Center(
         child: Text(
           loc.notConnected,
@@ -846,56 +977,67 @@ class _MusicSearchDelegate extends SearchDelegate<String> {
       );
     }
 
-    return FutureBuilder<List<Track>>(
-      future: _repository!.search(query: query, songCount: 50),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+    final combined = <Track>[..._remoteResults, ...localMatches];
 
-        if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              loc.searchFailed(snapshot.error.toString()),
-              style: TextStyle(color: colorScheme.error),
-            ),
-          );
-        }
+    if (_isSearchingRemote && combined.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
-        final tracks = snapshot.data ?? [];
+    if (_remoteError != null && combined.isEmpty) {
+      return Center(
+        child: Text(
+          loc.searchFailed(_remoteError!),
+          style: TextStyle(color: colorScheme.error),
+        ),
+      );
+    }
 
-        if (tracks.isEmpty) {
-          return Center(
-            child: Text(
-              loc.noResultsFor(query),
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
-          );
-        }
+    if (combined.isEmpty) {
+      return Center(
+        child: Text(
+          loc.noResultsFor(widget.query),
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+        ),
+      );
+    }
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: tracks.length,
-          itemBuilder: (context, index) {
-            final track = tracks[index];
-            return ListTile(
-              leading: track.coverArt.isNotEmpty
-                  ? Image.network(
-                      _resolveCoverArt(context, track.coverArt),
-                      width: 48,
-                      height: 48,
-                      fit: BoxFit.cover,
-                    )
-                  : Icon(Icons.music_note, color: colorScheme.onSurfaceVariant),
-              title: Text(track.title),
-              subtitle: Text('${track.artist} • ${track.album}'),
-              onTap: () {
-                final controller = context.read<PlayerController>();
-                final allTracks = snapshot.data ?? [];
-                controller.playQueue(allTracks, startIndex: index);
-                close(context, track.id);
-              },
-            );
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: combined.length,
+      itemBuilder: (context, index) {
+        final track = combined[index];
+        final provider = track.coverArt.isNotEmpty
+            ? coverImageProvider(context, track.coverArt)
+            : null;
+        return ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: provider != null
+                ? Image(
+                    image: provider,
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.music_note,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                : SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Icon(
+                      Icons.music_note,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+          ),
+          title: Text(track.title),
+          subtitle: Text('${track.artist} • ${track.album}'),
+          onTap: () {
+            final controller = context.read<PlayerController>();
+            controller.playQueue(combined, startIndex: index);
+            widget.onTrackSelected(track);
           },
         );
       },
