@@ -551,6 +551,37 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
           ],
           const SizedBox(width: 8),
+          if (playerState.lyrics != null && playerState.lyrics!.isNotEmpty) ...[
+            _PillButton(
+              label: '−0.5',
+              active: false,
+              activeColor: themeColor,
+              onTap: () => context.read<PlayerController>().adjustLyricsOffset(
+                const Duration(milliseconds: -500),
+              ),
+            ),
+            if (playerState.lyricsOffset != Duration.zero) ...[
+              const SizedBox(width: 4),
+              _PillButton(
+                label:
+                    '${playerState.lyricsOffset.inMilliseconds > 0 ? '+' : ''}${(playerState.lyricsOffset.inMilliseconds / 1000).toStringAsFixed(1)}s',
+                active: true,
+                activeColor: themeColor,
+                onTap: () =>
+                    context.read<PlayerController>().resetLyricsOffset(),
+              ),
+            ],
+            const SizedBox(width: 4),
+            _PillButton(
+              label: '+0.5',
+              active: false,
+              activeColor: themeColor,
+              onTap: () => context.read<PlayerController>().adjustLyricsOffset(
+                const Duration(milliseconds: 500),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           // Translation toggle
           _PillButton(
             label: _showTranslations ? '文/A' : 'A',
@@ -688,7 +719,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 40),
       child: CenteredSyncedLyrics(
         lyrics: playerState.lyrics,
-        currentPosition: playerState.position,
+        currentPosition: playerState.effectiveLyricsPosition,
         themeColor: themeColor,
         showTranslations: _showTranslations,
         onSeek: (position) => context.read<PlayerController>().seek(position),

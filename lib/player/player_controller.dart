@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' as mk;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'linux_layer_dock.dart';
 import 'linux_tray_service.dart';
 import 'windows_tray_service.dart';
@@ -276,40 +277,78 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  static String _lyricsOffsetKey(String trackId) => 'lyrics_offset_$trackId';
+
+  Future<void> _loadLyricsOffset(Track track, int request) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final offsetMs = prefs.getInt(_lyricsOffsetKey(track.id)) ?? 0;
+      if (request == _lyricsRequest) {
+        _state.setLyricsOffset(Duration(milliseconds: offsetMs));
+      }
+    } catch (_) {
+      // Ignore preference read errors.
+    }
+  }
+
+  Future<void> adjustLyricsOffset(Duration delta) async {
+    final track = _state.currentTrack;
+    if (track == null) return;
+    final next = _state.lyricsOffset + delta;
+    _state.setLyricsOffset(next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ms = _state.lyricsOffset.inMilliseconds;
+      if (ms == 0) {
+        await prefs.remove(_lyricsOffsetKey(track.id));
+      } else {
+        await prefs.setInt(_lyricsOffsetKey(track.id), ms);
+      }
+    } catch (_) {
+      // Ignore preference write errors.
+    }
+  }
+
+  Future<void> resetLyricsOffset() async {
+    final track = _state.currentTrack;
+    if (track == null) return;
+    _state.setLyricsOffset(Duration.zero);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_lyricsOffsetKey(track.id));
+    } catch (_) {
+      // Ignore preference write errors.
+    }
+  }
+
   Future<void> _fetchLyrics(Track track) async {
     final request = ++_lyricsRequest;
     _state.setLyrics(null);
+    _state.setLyricsOffset(Duration.zero);
+    unawaited(_loadLyricsOffset(track, request));
 
+    String? lyrics;
     if (track.isLocal) {
       try {
-        final lyrics = await loadLocalLyrics(track.path);
-        if (request == _lyricsRequest) {
-          _state.setLyrics(lyrics);
-        }
-      } catch (e) {
-        if (request == _lyricsRequest) {
-          _state.setLyrics(null);
-        }
-      }
-      return;
-    }
-
-    if (_repository != null) {
+        lyrics = await loadLocalLyrics(track.path);
+      } catch (_) {}
+    } else if (_repository != null) {
       try {
-        var lyrics = await _repository!.getLyricsBySongId(track.id);
+        lyrics = await _repository!.getLyricsBySongId(track.id);
         if ((lyrics == null || lyrics.isEmpty) &&
             track.title.isNotEmpty &&
             track.artist.isNotEmpty) {
           lyrics = await _repository!.getLyrics(track.artist, track.title);
         }
-        if (request == _lyricsRequest) {
-          _state.setLyrics(lyrics);
-        }
-      } catch (e) {
-        if (request == _lyricsRequest) {
-          _state.setLyrics(null);
-        }
-      }
+      } catch (_) {}
+    }
+
+    if (lyrics == null || lyrics.isEmpty) {
+      lyrics = await LrclibClient.fetchLyrics(track);
+    }
+
+    if (request == _lyricsRequest) {
+      _state.setLyrics(lyrics);
     }
   }
 
