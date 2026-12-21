@@ -102,7 +102,10 @@ class _TrayMenuObject extends DBusObject {
     );
   }
 
+  bool get _isZh => Platform.localeName.toLowerCase().startsWith('zh');
+
   Map<String, DBusValue> _itemProps(int id) {
+    final zh = _isZh;
     return switch (id) {
       0 => const {'children-display': DBusString('submenu')},
       2 || 6 || 8 => const {
@@ -110,32 +113,34 @@ class _TrayMenuObject extends DBusObject {
         'visible': DBusBoolean(true),
       },
       _idToggleWindow => {
-        'label': const DBusString('Show / Hide Sonata'),
+        'label': DBusString(zh ? '显示 / 隐藏 Sonata' : 'Show / Hide Sonata'),
         'enabled': const DBusBoolean(true),
         'visible': const DBusBoolean(true),
       },
       _idPlayPause => {
-        'label': DBusString(_playing ? 'Pause' : 'Play'),
+        'label': DBusString(
+          zh ? (_playing ? '暂停' : '播放') : (_playing ? 'Pause' : 'Play'),
+        ),
         'enabled': const DBusBoolean(true),
         'visible': const DBusBoolean(true),
       },
       _idPrevious => {
-        'label': const DBusString('Previous'),
+        'label': DBusString(zh ? '上一首' : 'Previous'),
         'enabled': const DBusBoolean(true),
         'visible': const DBusBoolean(true),
       },
       _idNext => {
-        'label': const DBusString('Next'),
+        'label': DBusString(zh ? '下一首' : 'Next'),
         'enabled': const DBusBoolean(true),
         'visible': const DBusBoolean(true),
       },
       _idToggleDock => {
-        'label': const DBusString('Toggle Floating Dock'),
+        'label': DBusString(zh ? '切换悬浮栏' : 'Toggle Floating Dock'),
         'enabled': const DBusBoolean(true),
         'visible': const DBusBoolean(true),
       },
       _idQuit => {
-        'label': const DBusString('Quit'),
+        'label': DBusString(zh ? '退出' : 'Quit'),
         'enabled': const DBusBoolean(true),
         'visible': const DBusBoolean(true),
       },
