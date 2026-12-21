@@ -215,6 +215,11 @@ void FlutterWindow::SetupChannels() {
             tray_icon_->SetPlaying(*b);
           }
           result->Success();
+        } else if (method == "setIsZh") {
+          if (const auto* b = std::get_if<bool>(call.arguments())) {
+            tray_icon_->SetIsZh(*b);
+          }
+          result->Success();
         } else if (method == "setTitle") {
           if (const auto* s = std::get_if<std::string>(call.arguments())) {
             tray_icon_->SetTitle(Utf8ToWide(*s));

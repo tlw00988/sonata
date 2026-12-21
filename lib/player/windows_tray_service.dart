@@ -21,6 +21,18 @@ class WindowsTrayService {
   bool _lastPlaying = false;
   String _lastTitle = '';
 
+  static bool? _uiIsZh;
+  static WindowsTrayService? _activeInstance;
+
+  static void updateIsZh(bool isZh) {
+    if (_uiIsZh == isZh) return;
+    _uiIsZh = isZh;
+    final instance = _activeInstance;
+    if (instance != null) {
+      unawaited(instance._safeInvoke('setIsZh', isZh));
+    }
+  }
+
   WindowsTrayService({
     required this._state,
     required this._onPlayPause,
@@ -32,12 +44,18 @@ class WindowsTrayService {
   void start() {
     if (kIsWeb || !Platform.isWindows) return;
     _channel.setMethodCallHandler(_handleNativeCall);
+    _activeInstance = this;
+    final uiIsZh = _uiIsZh;
+    if (uiIsZh != null) {
+      unawaited(_safeInvoke('setIsZh', uiIsZh));
+    }
     _state.addListener(_onStateChanged);
     _onStateChanged();
   }
 
   void dispose() {
     if (kIsWeb || !Platform.isWindows) return;
+    if (_activeInstance == this) _activeInstance = null;
     _state.removeListener(_onStateChanged);
     _channel.setMethodCallHandler(null);
   }

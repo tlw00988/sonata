@@ -102,7 +102,19 @@ class _TrayMenuObject extends DBusObject {
     );
   }
 
-  bool get _isZh => Platform.localeName.toLowerCase().startsWith('zh');
+  bool _isZh = Platform.localeName.toLowerCase().startsWith('zh');
+
+  void setIsZh(bool isZh) {
+    if (_isZh == isZh) return;
+    _isZh = isZh;
+    _revision++;
+    unawaited(
+      emitSignal(_menuInterface, 'LayoutUpdated', [
+        DBusUint32(_revision),
+        const DBusInt32(0),
+      ]),
+    );
+  }
 
   Map<String, DBusValue> _itemProps(int id) {
     final zh = _isZh;
@@ -666,6 +678,21 @@ class LinuxTrayService {
   String? _busName;
   bool _registered = false;
 
+  static bool? _uiIsZh;
+  static LinuxTrayService? _activeInstance;
+
+  /// Syncs the tray menu language with the exact locale resolved by Flutter's
+  /// `Localizations` widget (matching the app UI even when `LANGUAGE` differs
+  /// from `Platform.localeName`).
+  static void updateIsZh(bool isZh) {
+    if (_uiIsZh == isZh) return;
+    _uiIsZh = isZh;
+    final instance = _activeInstance;
+    if (instance != null && instance._registered) {
+      instance._menuObject?.setIsZh(isZh);
+    }
+  }
+
   LinuxTrayService({
     required this._state,
     required this._onPlayPause,
@@ -709,6 +736,11 @@ class LinuxTrayService {
       );
 
       _registered = true;
+      _activeInstance = this;
+      final uiIsZh = _uiIsZh;
+      if (uiIsZh != null) {
+        menu.setIsZh(uiIsZh);
+      }
       _state.addListener(_onStateChanged);
       _onStateChanged();
       await LinuxWindowChannel.setHideOnClose(true);
@@ -746,6 +778,7 @@ class LinuxTrayService {
   }
 
   Future<void> _cleanup() async {
+    if (_activeInstance == this) _activeInstance = null;
     _state.removeListener(_onStateChanged);
     final client = _client;
     _client = null;

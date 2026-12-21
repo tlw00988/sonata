@@ -50,6 +50,7 @@ class WindowsTrayIcon {
 
   void SetTitle(const std::wstring& title);
   void SetPlaying(bool playing);
+  void SetIsZh(bool is_zh) { has_ui_locale_ = true; is_zh_ = is_zh; }
   void SetHideOnClose(bool enabled) { hide_on_close_ = enabled; }
   bool hide_on_close() const { return hide_on_close_; }
 
@@ -64,6 +65,8 @@ class WindowsTrayIcon {
   bool created_ = false;
   bool hide_on_close_ = false;
   bool playing_ = false;
+  bool has_ui_locale_ = false;
+  bool is_zh_ = false;
   std::wstring title_ = L"Sonata";
 };
 
