@@ -97,169 +97,277 @@ class _TrayMenuObject extends DBusObject {
     unawaited(
       emitSignal(_menuInterface, 'LayoutUpdated', [
         DBusUint32(_revision),
-        DBusInt32(0),
+        const DBusInt32(0),
       ]),
     );
   }
 
-  DBusStruct _item(
+  Map<String, DBusValue> _itemProps(int id) {
+    return switch (id) {
+      0 => const {'children-display': DBusString('submenu')},
+      2 || 6 || 8 => const {
+        'type': DBusString('separator'),
+        'visible': DBusBoolean(true),
+      },
+      _idToggleWindow => {
+        'label': const DBusString('Show / Hide Sonata'),
+        'enabled': const DBusBoolean(true),
+        'visible': const DBusBoolean(true),
+      },
+      _idPlayPause => {
+        'label': DBusString(_playing ? 'Pause' : 'Play'),
+        'enabled': const DBusBoolean(true),
+        'visible': const DBusBoolean(true),
+      },
+      _idPrevious => {
+        'label': const DBusString('Previous'),
+        'enabled': const DBusBoolean(true),
+        'visible': const DBusBoolean(true),
+      },
+      _idNext => {
+        'label': const DBusString('Next'),
+        'enabled': const DBusBoolean(true),
+        'visible': const DBusBoolean(true),
+      },
+      _idToggleDock => {
+        'label': const DBusString('Toggle Floating Dock'),
+        'enabled': const DBusBoolean(true),
+        'visible': const DBusBoolean(true),
+      },
+      _idQuit => {
+        'label': const DBusString('Quit'),
+        'enabled': const DBusBoolean(true),
+        'visible': const DBusBoolean(true),
+      },
+      _ => const {},
+    };
+  }
+
+  Map<String, DBusValue> _filterProps(
+    Map<String, DBusValue> props,
+    List<String> requested,
+  ) {
+    if (requested.isEmpty) return props;
+    final filtered = <String, DBusValue>{};
+    for (final key in requested) {
+      final value = props[key];
+      if (value != null) filtered[key] = value;
+    }
+    return filtered;
+  }
+
+  DBusStruct _buildItem(
     int id,
-    Map<String, DBusValue> props, [
-    List<DBusValue>? children,
-  ]) {
+    int recursionDepth,
+    List<String> propertyNames,
+  ) {
+    final props = _filterProps(_itemProps(id), propertyNames);
+    final children = <DBusValue>[];
+    if (id == 0 && recursionDepth != 0) {
+      final childDepth = recursionDepth < 0 ? -1 : recursionDepth - 1;
+      for (final childId in const [
+        _idToggleWindow,
+        2,
+        _idPlayPause,
+        _idPrevious,
+        _idNext,
+        6,
+        _idToggleDock,
+        8,
+        _idQuit,
+      ]) {
+        children.add(_buildItem(childId, childDepth, propertyNames));
+      }
+    }
     return DBusStruct([
       DBusInt32(id),
       DBusDict.stringVariant(props),
-      DBusArray.variant(children ?? const []),
+      DBusArray.variant(children),
     ]);
   }
 
-  DBusStruct _separator(int id) {
-    return _item(id, const {
-      'type': DBusString('separator'),
-      'visible': DBusBoolean(true),
-    });
-  }
-
-  DBusStruct _labelItem(int id, String label) {
-    return _item(id, {
-      'label': DBusString(label),
-      'enabled': const DBusBoolean(true),
-      'visible': const DBusBoolean(true),
-    });
-  }
-
-  DBusStruct _buildRoot() {
-    const props = {'children-display': DBusString('submenu')};
-    final children = [
-      _labelItem(_idToggleWindow, 'Show / Hide Sonata'),
-      _separator(2),
-      _labelItem(_idPlayPause, _playing ? 'Pause' : 'Play'),
-      _labelItem(_idPrevious, 'Previous'),
-      _labelItem(_idNext, 'Next'),
-      _separator(6),
-      _labelItem(_idToggleDock, 'Toggle Floating Dock'),
-      _separator(8),
-      _labelItem(_idQuit, 'Quit'),
-    ];
-    return _item(0, props, children);
-  }
-
   @override
-  List<DBusIntrospectInterface> introspect() => [
-    DBusIntrospectInterface(
-      _menuInterface,
-      methods: [
-        DBusIntrospectMethod(
-          'GetLayout',
-          args: [
-            DBusIntrospectArgument(
-              DBusSignature('i'),
-              DBusArgumentDirection.in_,
-              name: 'parentId',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('i'),
-              DBusArgumentDirection.in_,
-              name: 'recursionDepth',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('as'),
-              DBusArgumentDirection.in_,
-              name: 'propertyNames',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('u'),
-              DBusArgumentDirection.out,
-              name: 'revision',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('(ia{sv}av)'),
-              DBusArgumentDirection.out,
-              name: 'layout',
-            ),
-          ],
-        ),
-        DBusIntrospectMethod(
-          'GetGroupProperties',
-          args: [
-            DBusIntrospectArgument(
-              DBusSignature('ai'),
-              DBusArgumentDirection.in_,
-              name: 'ids',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('as'),
-              DBusArgumentDirection.in_,
-              name: 'propertyNames',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('a(ia{sv})'),
-              DBusArgumentDirection.out,
-              name: 'properties',
-            ),
-          ],
-        ),
-        DBusIntrospectMethod(
-          'Event',
-          args: [
-            DBusIntrospectArgument(
-              DBusSignature('i'),
-              DBusArgumentDirection.in_,
-              name: 'id',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('s'),
-              DBusArgumentDirection.in_,
-              name: 'eventId',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('v'),
-              DBusArgumentDirection.in_,
-              name: 'data',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('u'),
-              DBusArgumentDirection.in_,
-              name: 'timestamp',
-            ),
-          ],
-        ),
-        DBusIntrospectMethod(
-          'AboutToShow',
-          args: [
-            DBusIntrospectArgument(
-              DBusSignature('i'),
-              DBusArgumentDirection.in_,
-              name: 'id',
-            ),
-            DBusIntrospectArgument(
-              DBusSignature('b'),
-              DBusArgumentDirection.out,
-              name: 'needUpdate',
-            ),
-          ],
-        ),
-      ],
-      properties: [
-        DBusIntrospectProperty(
-          'Version',
-          DBusSignature('u'),
-          access: DBusPropertyAccess.read,
-        ),
-        DBusIntrospectProperty(
-          'TextDirection',
-          DBusSignature('s'),
-          access: DBusPropertyAccess.read,
-        ),
-        DBusIntrospectProperty(
-          'Status',
-          DBusSignature('s'),
-          access: DBusPropertyAccess.read,
-        ),
-      ],
-    ),
-  ];
+  List<DBusIntrospectInterface> introspect() {
+    final methods = [
+      DBusIntrospectMethod(
+        'GetLayout',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('i'),
+            DBusArgumentDirection.in_,
+            name: 'parentId',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('i'),
+            DBusArgumentDirection.in_,
+            name: 'recursionDepth',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('as'),
+            DBusArgumentDirection.in_,
+            name: 'propertyNames',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('u'),
+            DBusArgumentDirection.out,
+            name: 'revision',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('(ia{sv}av)'),
+            DBusArgumentDirection.out,
+            name: 'layout',
+          ),
+        ],
+      ),
+      DBusIntrospectMethod(
+        'GetGroupProperties',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('ai'),
+            DBusArgumentDirection.in_,
+            name: 'ids',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('as'),
+            DBusArgumentDirection.in_,
+            name: 'propertyNames',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('a(ia{sv})'),
+            DBusArgumentDirection.out,
+            name: 'properties',
+          ),
+        ],
+      ),
+      DBusIntrospectMethod(
+        'GetProperty',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('i'),
+            DBusArgumentDirection.in_,
+            name: 'id',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('s'),
+            DBusArgumentDirection.in_,
+            name: 'name',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('v'),
+            DBusArgumentDirection.out,
+            name: 'value',
+          ),
+        ],
+      ),
+      DBusIntrospectMethod(
+        'Event',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('i'),
+            DBusArgumentDirection.in_,
+            name: 'id',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('s'),
+            DBusArgumentDirection.in_,
+            name: 'eventId',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('v'),
+            DBusArgumentDirection.in_,
+            name: 'data',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('u'),
+            DBusArgumentDirection.in_,
+            name: 'timestamp',
+          ),
+        ],
+      ),
+      DBusIntrospectMethod(
+        'EventGroup',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('a(isvu)'),
+            DBusArgumentDirection.in_,
+            name: 'events',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('ai'),
+            DBusArgumentDirection.out,
+            name: 'idErrors',
+          ),
+        ],
+      ),
+      DBusIntrospectMethod(
+        'AboutToShow',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('i'),
+            DBusArgumentDirection.in_,
+            name: 'id',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('b'),
+            DBusArgumentDirection.out,
+            name: 'needUpdate',
+          ),
+        ],
+      ),
+      DBusIntrospectMethod(
+        'AboutToShowGroup',
+        args: [
+          DBusIntrospectArgument(
+            DBusSignature('ai'),
+            DBusArgumentDirection.in_,
+            name: 'ids',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('ai'),
+            DBusArgumentDirection.out,
+            name: 'updatesNeeded',
+          ),
+          DBusIntrospectArgument(
+            DBusSignature('ai'),
+            DBusArgumentDirection.out,
+            name: 'idErrors',
+          ),
+        ],
+      ),
+    ];
+    final properties = [
+      DBusIntrospectProperty(
+        'Version',
+        DBusSignature('u'),
+        access: DBusPropertyAccess.read,
+      ),
+      DBusIntrospectProperty(
+        'TextDirection',
+        DBusSignature('s'),
+        access: DBusPropertyAccess.read,
+      ),
+      DBusIntrospectProperty(
+        'Status',
+        DBusSignature('s'),
+        access: DBusPropertyAccess.read,
+      ),
+    ];
+    return [
+      DBusIntrospectInterface(
+        _menuInterface,
+        methods: methods,
+        properties: properties,
+      ),
+    ];
+  }
+
+  List<String> _extractStringList(DBusValue value) {
+    if (value is! DBusArray) return const [];
+    return value.children
+        .whereType<DBusString>()
+        .map((e) => e.value)
+        .toList(growable: false);
+  }
 
   @override
   Future<DBusMethodResponse> handleMethodCall(DBusMethodCall methodCall) async {
@@ -268,11 +376,31 @@ class _TrayMenuObject extends DBusObject {
     }
     switch (methodCall.name) {
       case 'GetLayout':
-        return DBusMethodSuccessResponse([DBusUint32(_revision), _buildRoot()]);
+        final parentId = (methodCall.values[0] as DBusInt32).value;
+        final recursionDepth = (methodCall.values[1] as DBusInt32).value;
+        final propertyNames = _extractStringList(methodCall.values[2]);
+        final layout = _buildItem(parentId, recursionDepth, propertyNames);
+        return DBusMethodSuccessResponse([DBusUint32(_revision), layout]);
       case 'GetGroupProperties':
+        final idsArray = methodCall.values[0] as DBusArray;
+        final propertyNames = _extractStringList(methodCall.values[1]);
+        final entries = <DBusValue>[];
+        for (final rawId in idsArray.children) {
+          if (rawId is! DBusInt32) continue;
+          final props = _filterProps(_itemProps(rawId.value), propertyNames);
+          entries.add(
+            DBusStruct([DBusInt32(rawId.value), DBusDict.stringVariant(props)]),
+          );
+        }
         return DBusMethodSuccessResponse([
-          DBusArray(DBusSignature('(ia{sv})'), const []),
+          DBusArray(DBusSignature('(ia{sv})'), entries),
         ]);
+      case 'GetProperty':
+        final id = (methodCall.values[0] as DBusInt32).value;
+        final name = (methodCall.values[1] as DBusString).value;
+        final value = _itemProps(id)[name];
+        if (value == null) return DBusMethodErrorResponse.unknownProperty();
+        return DBusMethodSuccessResponse([DBusVariant(value)]);
       case 'Event':
         final id = (methodCall.values[0] as DBusInt32).value;
         final eventId = (methodCall.values[1] as DBusString).value;
@@ -280,8 +408,26 @@ class _TrayMenuObject extends DBusObject {
           unawaited(_onActivated(id));
         }
         return DBusMethodSuccessResponse();
+      case 'EventGroup':
+        final eventsArray = methodCall.values[0] as DBusArray;
+        for (final rawEvent in eventsArray.children) {
+          if (rawEvent is! DBusStruct || rawEvent.children.length < 2) continue;
+          final id = (rawEvent.children[0] as DBusInt32).value;
+          final eventId = (rawEvent.children[1] as DBusString).value;
+          if (eventId == 'clicked') {
+            unawaited(_onActivated(id));
+          }
+        }
+        return DBusMethodSuccessResponse([
+          DBusArray(DBusSignature('i'), const []),
+        ]);
       case 'AboutToShow':
-        return DBusMethodSuccessResponse([const DBusBoolean(true)]);
+        return DBusMethodSuccessResponse([const DBusBoolean(false)]);
+      case 'AboutToShowGroup':
+        return DBusMethodSuccessResponse([
+          DBusArray(DBusSignature('i'), const []),
+          DBusArray(DBusSignature('i'), const []),
+        ]);
       default:
         return DBusMethodErrorResponse.unknownMethod();
     }
