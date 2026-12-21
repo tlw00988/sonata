@@ -78,7 +78,8 @@ jobs:
             liblzma-dev \
             libasound2-dev \
             libmpv-dev \
-            libsecret-1-dev
+            libsecret-1-dev \
+            libgtk-layer-shell-dev
 
       - name: Build Linux
         if: steps.changes.outputs.build_linux == 'true'

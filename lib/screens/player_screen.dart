@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../player/player.dart';
@@ -433,6 +435,17 @@ class _PlayerScreenState extends State<PlayerScreen>
               active: playerState.isRepeat,
               activeColor: themeColor,
               onTap: playerState.toggleRepeat,
+            ),
+          ],
+          if (!kIsWeb && Platform.isLinux) ...[
+            const SizedBox(width: 8),
+            _HeaderIconButton(
+              icon: Icons.picture_in_picture_alt_rounded,
+              active: context.select<PlayerController, bool>(
+                (c) => c.isLayerDockVisible,
+              ),
+              activeColor: themeColor,
+              onTap: () => context.read<PlayerController>().toggleLayerDock(),
             ),
           ],
           const SizedBox(width: 8),

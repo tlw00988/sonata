@@ -106,6 +106,7 @@ jobs:
             libasound2-dev \
             libmpv-dev \
             libsecret-1-dev \
+            libgtk-layer-shell-dev \
 
       - name: Get dependencies
         run: flutter pub get

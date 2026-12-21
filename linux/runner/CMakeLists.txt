@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "layer_dock.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -27,5 +28,13 @@ target_link_options(${BINARY_NAME} PRIVATE "LINKER:--no-as-needed")
 target_link_libraries(${BINARY_NAME} PRIVATE gcc_s)
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+
+# Optional Wayland layer-shell support for the GTK3 + Cairo mini dock.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GTK_LAYER_SHELL IMPORTED_TARGET gtk-layer-shell-0)
+if(GTK_LAYER_SHELL_FOUND)
+  target_compile_definitions(${BINARY_NAME} PRIVATE HAVE_GTK_LAYER_SHELL=1)
+  target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK_LAYER_SHELL)
+endif()
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
