@@ -58,16 +58,12 @@ class LinuxLayerDockService {
   String _lastLyricLine = '';
 
   LinuxLayerDockService({
-    required PlayerState state,
-    required Future<void> Function() onPlayPause,
-    required Future<void> Function() onNext,
-    required Future<void> Function() onPrevious,
-    required Future<void> Function(Duration) onSeek,
-  }) : _state = state,
-       _onPlayPause = onPlayPause,
-       _onNext = onNext,
-       _onPrevious = onPrevious,
-       _onSeek = onSeek;
+    required this._state,
+    required this._onPlayPause,
+    required this._onNext,
+    required this._onPrevious,
+    required this._onSeek,
+  });
 
   bool get isVisible => _visible;
 
@@ -181,7 +177,7 @@ class LinuxLayerDockService {
       'progress': _state.progress,
       'durationMs': _state.duration.inMilliseconds,
       'positionMs': _state.position.inMilliseconds,
-      if (accentHex != null) 'accentColor': accentHex,
+      'accentColor': ?accentHex,
     });
   }
 }

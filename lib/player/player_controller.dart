@@ -75,7 +75,7 @@ class PlayerController extends ChangeNotifier {
     if (kIsWeb || !Platform.isLinux) return;
     final dock = LinuxLayerDockService(
       state: _state,
-      onPlayPause: togglePlayPause,
+      onPlayPause: () => _state.isPlaying ? pause() : play(),
       onNext: playNext,
       onPrevious: playPrevious,
       onSeek: seek,
