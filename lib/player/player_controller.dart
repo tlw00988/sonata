@@ -255,7 +255,22 @@ class PlayerController extends ChangeNotifier {
         throw Exception('No stream URL available');
       }
 
-      await _player.open(mk.Media(url));
+      String playSource = url;
+      if (!trackWithFullArt.isLocal && url.startsWith('http')) {
+        final cachedPath = await AudioCacheService.getCachedPath(
+          trackWithFullArt.id,
+        );
+        if (request != _playTrackRequest) return;
+        if (cachedPath != null) {
+          playSource = cachedPath;
+        } else {
+          unawaited(
+            AudioCacheService.cacheInBackground(trackWithFullArt.id, url),
+          );
+        }
+      }
+
+      await _player.open(mk.Media(playSource));
       if (request != _playTrackRequest) return;
 
       _state.setCurrentTrack(trackWithFullArt);
