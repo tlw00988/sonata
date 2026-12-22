@@ -22,6 +22,7 @@ class PlayerState extends ChangeNotifier {
   RepeatMode _repeatMode = RepeatMode.off;
   Color? _themeColor;
   String? _lyrics;
+  Duration _lyricsOffset = Duration.zero;
   String? _error;
   bool _isFavorite = false;
 
@@ -39,6 +40,12 @@ class PlayerState extends ChangeNotifier {
   bool get isRepeatAll => _repeatMode == RepeatMode.all;
   Color? get themeColor => _themeColor;
   String? get lyrics => _lyrics;
+  Duration get lyricsOffset => _lyricsOffset;
+  Duration get effectiveLyricsPosition {
+    final adjusted = _position + _lyricsOffset;
+    return adjusted.isNegative ? Duration.zero : adjusted;
+  }
+
   String? get error => _error;
   bool get isFavorite => _isFavorite;
 
@@ -236,6 +243,14 @@ class PlayerState extends ChangeNotifier {
   void setThemeColor(Color? color) {
     if (_themeColor == color) return;
     _themeColor = color;
+    notifyListeners();
+  }
+
+  void setLyricsOffset(Duration offset) {
+    final clampedMs = offset.inMilliseconds.clamp(-15000, 15000);
+    final next = Duration(milliseconds: clampedMs);
+    if (_lyricsOffset == next) return;
+    _lyricsOffset = next;
     notifyListeners();
   }
 

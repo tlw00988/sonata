@@ -162,7 +162,10 @@ class LinuxLayerDockService {
     final track = _state.currentTrack;
     final trackId = track?.id ?? '';
     final playing = _state.isPlaying;
-    final lyricLine = currentSyncedLyricLine(_state.lyrics, _state.position);
+    final lyricLine = currentSyncedLyricLine(
+      _state.lyrics,
+      _state.effectiveLyricsPosition,
+    );
     final now = DateTime.now();
 
     final color = _state.themeColor ?? _systemAccent;

@@ -5,3 +5,4 @@ export 'local_repository.dart';
 export 'local_lyrics.dart';
 export 'cover_art.dart';
 export 'audio_cache.dart';
+export 'lrclib_client.dart';
