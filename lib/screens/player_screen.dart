@@ -554,8 +554,7 @@ class _PlayerScreenState extends State<PlayerScreen>
           if (playerState.lyrics != null && playerState.lyrics!.isNotEmpty) ...[
             _PillButton(
               label: '−0.5',
-              active: false,
-              activeColor: themeColor,
+              themeColor: themeColor,
               onTap: () => context.read<PlayerController>().adjustLyricsOffset(
                 const Duration(milliseconds: -500),
               ),
@@ -565,8 +564,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               _PillButton(
                 label:
                     '${playerState.lyricsOffset.inMilliseconds > 0 ? '+' : ''}${(playerState.lyricsOffset.inMilliseconds / 1000).toStringAsFixed(1)}s',
-                active: true,
-                activeColor: themeColor,
+                themeColor: themeColor,
                 onTap: () =>
                     context.read<PlayerController>().resetLyricsOffset(),
               ),
@@ -574,8 +572,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             const SizedBox(width: 4),
             _PillButton(
               label: '+0.5',
-              active: false,
-              activeColor: themeColor,
+              themeColor: themeColor,
               onTap: () => context.read<PlayerController>().adjustLyricsOffset(
                 const Duration(milliseconds: 500),
               ),
