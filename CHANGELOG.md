@@ -5,6 +5,13 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.1] - 2026-12-23
+
+### 新增
+
+- **远程音频磁盘缓存（LRU）**：新增 `AudioCache`（500 MB 上限，`.part` → `.audio` 原子写入与 mtime LRU 淘汰），流式播放远程曲目时自动缓存至本地以支持离线重播。
+- **单曲歌词时间偏移与 LRCLIB 兜底**：支持按曲目持久化 `±0.5s` 歌词时间偏移（范围 `±15s`），并同步应用于主歌词视图与 Linux 悬浮迷你栏；本地 `.lrc` 与 Navidrome 均无歌词时自动请求 `lrclib.net` 作为兜底来源。
+
 ## [0.4.0] - 2026-12-21
 
 ### 新增
